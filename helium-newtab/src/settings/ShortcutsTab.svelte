@@ -25,6 +25,11 @@
     {#if settings.shortcuts}
         <div class="more" transition:grow>
             <Toggle bind:checked={settings.shortcutTitles} onchange={emphasize} name={t("names")} />
+            {#if settings.shortcutTitles}
+                <div class="more" transition:grow>
+                    <Toggle bind:checked={settings.fullNames} onchange={emphasize} name={t("full_names")} desc={t("full_names_desc")} />
+                </div>
+            {/if}
             <Toggle bind:checked={settings.iconTint} onchange={emphasize} name={t("single_color")} desc={t("paint_all_icons_in")} />
             {#if settings.iconTint}
                 <div class="more" transition:grow>

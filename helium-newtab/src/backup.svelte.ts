@@ -1,13 +1,22 @@
 // Backup file: everything lives in `settings` (shortcuts included), so that's the file.
+// Version 2 adds the uploaded shortcut icons (`icons`, id → base64 picture), which live in
+// IndexedDB and don't sync. Wallpapers stay out: they are far bigger.
 import { t } from "./i18n";
-import { countLinks, defaults, normalize, parseShortcuts, type Settings } from "./storage.svelte";
+import { iconData, restoreIcon } from "./customIcons";
+import { countLinks, defaults, iconIds, normalize, parseShortcuts, type Settings } from "./storage.svelte";
 
 const FORMAT = "shimmer-tab";
 const OLD_FORMATS = ["helium-prism-newtab"];
 
 /** downloads the settings as a file; returns the note to show */
-export function exportSettings(settings: Settings) {
-    const data = { format: FORMAT, version: 1, exported: new Date().toISOString(), settings: $state.snapshot(settings) };
+export async function exportSettings(settings: Settings) {
+    const snapshot = $state.snapshot(settings);
+    const icons: Record<string, { type: string; data: string }> = {};
+    for (const id of new Set(iconIds(snapshot.links))) {
+        const icon = await iconData(id);
+        if (icon) icons[id] = icon;
+    }
+    const data = { format: FORMAT, version: 2, exported: new Date().toISOString(), settings: snapshot, icons };
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url;
@@ -28,6 +37,9 @@ export async function importSettings(file: File, settings: Settings) {
         }
         const raw = data?.format === FORMAT || OLD_FORMATS.includes(data?.format) ? data.settings : data;
         if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error();
+        // pictures first, so the shortcuts that use them show them right away
+        const icons = data?.icons && typeof data.icons === "object" ? data.icons : {};
+        for (const [id, icon] of Object.entries(icons)) await restoreIcon(id, icon);
         Object.assign(settings, normalize(raw));
         return { ok: true, text: t("backup_loaded") };
     } catch {
