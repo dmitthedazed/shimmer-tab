@@ -6,6 +6,7 @@
     import { isDark } from "./scheme.svelte";
     import { HeliumLogo } from "@imput/helium-prism";
     import ChromeLogo, { brand } from "./ChromeLogo.svelte";
+    import { customIcon } from "./customIcons";
 
     type Props = {
         url: string;
@@ -14,20 +15,44 @@
         contained?: boolean;
         /** CSS color to paint the icon in, or null for its own colors */
         tint?: string | null;
+        /** the link's own icon choice (Shortcut.icon): an uploaded picture or another site's icon */
+        custom?: string;
+        /** look up the site's own icon; off, a link without a custom icon shows its letter */
+        auto?: boolean;
     };
-    let { url, title = "", size = 48, contained = false, tint = null }: Props = $props();
+    let { url, title = "", size = 48, contained = false, tint = null, custom: ref = "", auto = true }: Props = $props();
 
     // logos sit at this share of their optical size inside a container
     const INSET = 0.6;
 
 
-    let icon = $state<SiteIcon | null>(null) as SiteIcon | null;
+    let found = $state<SiteIcon | null>(null) as SiteIcon | null;
+
+    // the link's own choice comes first, even over the local tiles below (a router, a dev
+    // server); a picture this device doesn't have falls back to the automatic icon
+    let custom = $state<SiteIcon | null>(null) as SiteIcon | null;
+    let customDone = $state(true);
+    $effect(() => {
+        custom = null;
+        customDone = !ref;
+        if (!ref) return;
+        let alive = true;
+        customIcon(ref).then((i) => {
+            if (!alive) return;
+            custom = i;
+            customDone = true;
+        });
+        return () => (alive = false);
+    });
+
+    const icon = $derived(custom ?? found);
 
     const dark = $derived(isDark());
 
     // A tile of our own instead of a favicon: a dev server on this machine (code glyph and
     // its port), or one of the browser's own pages (the Helium mark and the page's name).
     const local = $derived.by(() => {
+        if (custom || !customDone || !auto) return null;
         try {
             const u = new URL(url);
             if (["chrome:", "helium:", "about:"].includes(u.protocol)) {
@@ -44,9 +69,10 @@
 
     $effect(() => {
         void perms.epoch; // look again when access to sites changes
-        if (local) return;
+        if (local || custom || !customDone) return;
+        if (!auto) return void (found = { src: "", fullBleed: false });
         let alive = true;
-        siteIcon(url).then((i) => alive && (icon = i));
+        siteIcon(url).then((i) => alive && (found = i));
         return () => (alive = false);
     });
 

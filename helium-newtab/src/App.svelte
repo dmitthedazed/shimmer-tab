@@ -31,7 +31,9 @@
     import WeatherIcon from "./WeatherIcon.svelte";
     import { describe, getWeather, peekWeather, weatherProblem, type Weather, type WeatherProblem } from "./weather";
     import { holdGreeting } from "./greetings";
+    import { sweepIcons } from "./customIcons";
     import {
+        iconIds,
         loadCached,
         load,
         normalizeUrl,
@@ -331,6 +333,8 @@
         load().then((s) => {
             settings = s;
             ready = true;
+            // uploaded icons no shortcut uses any more, once the page has settled
+            setTimeout(() => requestIdleCallback(() => sweepIcons(iconIds(settings.links))), 5000);
         });
         const onVisible = () => {
             if (document.visibilityState !== "visible") return;
@@ -985,6 +989,7 @@
                 readonly={settings.lockShortcuts}
                 contained={settings.iconStyle === "contained"}
                 titles={settings.shortcutTitles}
+                fullNames={settings.fullNames}
                 numbers={settings.shortcutKeys}
                 {tint}
                 label={t("shortcuts")}
@@ -1002,6 +1007,7 @@
                 readonly
                 contained={settings.iconStyle === "contained"}
                 titles={settings.shortcutTitles}
+                fullNames={settings.fullNames}
                 {tint}
                 label={t("most_visited")}
             />
@@ -1017,6 +1023,7 @@
                 readonly
                 contained={settings.iconStyle === "contained"}
                 titles={settings.shortcutTitles}
+                fullNames={settings.fullNames}
                 {tint}
                 label={t("recently_closed")}
                 onopen={(i) => {

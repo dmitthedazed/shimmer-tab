@@ -1,5 +1,24 @@
-/** a link, or a folder of links: `items` set and `url` empty */
-export type Shortcut = { title: string; url: string; items?: Shortcut[] };
+/**
+ * a link, or a folder of links: `items` set and `url` empty. `icon` overrides the automatic
+ * icon of a link: `img:<uuid>` is a picture the user uploaded (customIcons.ts, kept on this
+ * device only), `site:<url>` borrows another site's icon.
+ */
+export type Shortcut = { title: string; url: string; items?: Shortcut[]; icon?: string };
+
+const ICON_REF = /^(img:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|site:https?:\/\/\S+)$/;
+/** a valid `icon` value, or undefined */
+export function cleanIcon(icon: unknown): string | undefined {
+    if (typeof icon !== "string" || !ICON_REF.test(icon)) return undefined;
+    if (icon.startsWith("site:")) {
+        const url = normalizeUrl(icon.slice(5));
+        return url && /^https?:/.test(url) ? `site:${url}` : undefined;
+    }
+    return icon;
+}
+
+/** ids of the uploaded icons these links use, folders opened up */
+export const iconIds = (list: Shortcut[]): string[] =>
+    list.flatMap((s) => (s.items ? iconIds(s.items) : s.icon?.startsWith("img:") ? [s.icon.slice(4)] : []));
 
 export const isFolder = (s: Shortcut) => Array.isArray(s.items);
 /** how many links a list holds, folders opened up */
@@ -62,6 +81,8 @@ export type Settings = {
     shortcuts: boolean;
     lockShortcuts: boolean;
     shortcutTitles: boolean;
+    /** names wrap onto a second line instead of being cut to one */
+    fullNames: boolean;
     /** 1–9 open the matching shortcut */
     shortcutKeys: boolean;
     /** paint all icons in one color */
@@ -118,6 +139,7 @@ export const defaults: Settings = {
     shortcuts: true,
     lockShortcuts: false,
     shortcutTitles: true,
+    fullNames: false,
     shortcutKeys: true,
     iconTint: false,
     tintColor: "accent",
@@ -142,11 +164,12 @@ const MIRROR = "settings-mirror";
 const MAX_DEPTH = 3;
 
 function cleanLinks(list: Shortcut[], depth = 0): Shortcut[] {
-    return list.flatMap((link) => {
+    return list.flatMap((link): Shortcut[] => {
         if (Array.isArray(link?.items) && depth < MAX_DEPTH)
             return [{ title: String(link.title ?? ""), url: "", items: cleanLinks(link.items, depth + 1) }];
         const url = typeof link?.url === "string" ? normalizeUrl(link.url) : null;
-        return url ? [{ title: String(link.title ?? ""), url }] : [];
+        const icon = cleanIcon(link?.icon);
+        return url ? [{ title: String(link.title ?? ""), url, ...(icon && { icon }) }] : [];
     });
 }
 
@@ -163,6 +186,7 @@ export function normalize(raw: Record<string, unknown> | null | undefined): Sett
     if (!["performance", "balanced", "beauty"].includes(settings.effects)) settings.effects = defaults.effects;
     if (!["tab", "hour", "day", "never"].includes(settings.wallpaperEvery)) settings.wallpaperEvery = defaults.wallpaperEvery;
     if (![0.5, 0.75, 1, 1.5, 2].includes(settings.animSpeed)) settings.animSpeed = defaults.animSpeed;
+    if (typeof settings.fullNames !== "boolean") settings.fullNames = defaults.fullNames;
     // imported backups go through here too: only links that open as pages
     settings.links = Array.isArray(settings.links) ? cleanLinks(settings.links) : [...defaults.links];
     return settings;

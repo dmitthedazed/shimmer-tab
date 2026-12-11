@@ -14,8 +14,9 @@
     }
     import SiteIcon from "./SiteIcon.svelte";
     import { forgetIcon } from "./icons";
+    import { addIcon, IconError } from "./customIcons";
     import { offerUndo } from "./undo.svelte";
-    import { isFolder, normalizeUrl, type Shortcut } from "./storage.svelte";
+    import { cleanIcon, isFolder, normalizeUrl, type Shortcut } from "./storage.svelte";
     import Self from "./Shortcuts.svelte";
 
     type Props = {
@@ -27,6 +28,8 @@
         contained?: boolean;
         /** show names under the icons */
         titles?: boolean;
+        /** let names take a second line instead of cutting them to one */
+        fullNames?: boolean;
         /** show 1–9 badges while Alt is held (the number keys) */
         numbers?: boolean;
         /** CSS color for single-color icons */
@@ -46,6 +49,7 @@
         label,
         contained = false,
         titles = true,
+        fullNames = false,
         numbers = false,
         tint = null,
         onchange,
@@ -58,6 +62,14 @@
     let title = $state("");
     let url = $state("");
     let asFolder = $state(false);
+    /** the dialog's icon choice (Shortcut.icon), "" for automatic */
+    let iconRef = $state("");
+    /** address typed for "another site's icon" */
+    let iconSite = $state("");
+    let iconSiteShown = $state(false);
+    let iconError = $state("");
+    let iconBusy = $state(false);
+    let fileInput: HTMLInputElement | undefined = $state();
     /** the folder whose contents are showing */
     let inside: number | null = $state(null);
     let urlInput: HTMLInputElement | undefined = $state();
@@ -92,12 +104,46 @@
         asFolder = i >= 0 && isFolder(items[i]);
         title = i >= 0 ? items[i].title : "";
         url = i >= 0 ? items[i].url : "";
+        iconRef = (i >= 0 && items[i].icon) || "";
+        iconSite = iconRef.startsWith("site:") ? iconRef.slice(5) : "";
+        iconSiteShown = !!iconSite;
+        iconError = "";
         queueMicrotask(() => (asFolder ? titleInput : urlInput)?.focus());
     }
 
     function close() {
         editing = null;
     }
+
+    /** a picked, pasted or dropped picture becomes the icon (stored now, used on Save) */
+    async function useImage(file: File | Blob | null | undefined) {
+        if (!file) return;
+        iconError = "";
+        iconBusy = true;
+        try {
+            iconRef = await addIcon(file);
+            iconSite = "";
+            iconSiteShown = false;
+        } catch (e) {
+            iconError = t(e instanceof IconError && e.reason === "too_big" ? "icon_too_big" : "icon_not_read");
+        } finally {
+            iconBusy = false;
+        }
+    }
+
+    const imageIn = (data: DataTransfer | null) =>
+        [...(data?.items ?? [])].find((x) => x.kind === "file" && x.type.startsWith("image/"))?.getAsFile();
+
+    /** the typed address as a `site:` icon, once it looks like an address */
+    function applySite() {
+        const site = iconSite.trim() ? cleanIcon(`site:${normalizeUrl(iconSite) ?? ""}`) : undefined;
+        if (site) iconRef = site;
+        else if (iconRef.startsWith("site:")) iconRef = "";
+    }
+
+    // what the dialog previews: the link's own address once it is a real one, so typing
+    // doesn't send a lookup per keystroke; a new link shows only a chosen icon
+    const previewUrl = $derived(editing !== null && editing >= 0 && !asFolder ? items[editing]?.url ?? "" : "");
 
     function submit(e: SubmitEvent) {
         e.preventDefault();
@@ -114,7 +160,9 @@
         }
         const normalized = normalizeUrl(url);
         if (!normalized || editing === null) return;
-        const entry = { title: title.trim() || host(normalized), url: normalized };
+        if (iconSiteShown) applySite();
+        const icon = cleanIcon(iconRef);
+        const entry: Shortcut = { title: title.trim() || host(normalized), url: normalized, ...(icon && { icon }) };
         if (editing >= 0) {
             if (items[editing].url !== normalized) forgetIcon(items[editing].url);
             items[editing] = entry;
@@ -181,7 +229,7 @@
     onblur={() => (altHeld = false)}
 />
 
-<nav bind:this={nav} class={["shortcuts", !titles && "compact"]} aria-label={label}>
+<nav bind:this={nav} class={["shortcuts", !titles && "compact", titles && fullNames && "full"]} aria-label={label}>
     {#each keyed as { item, i, key } (key)}
         <div
             class={["tile-wrap", dragFrom === i && "dragging", dragOver === i && dragFrom !== i && "over"]}
@@ -217,7 +265,7 @@
                     <span class="folder-icon" aria-hidden="true">
                         {#each (item.items ?? []).slice(0, 4) as sub}
                             {#if !isFolder(sub)}
-                                <SiteIcon url={sub.url} title={sub.title} size={18} {tint} />
+                                <SiteIcon url={sub.url} title={sub.title} size={18} {tint} custom={sub.icon} />
                             {:else}
                                 <span class="mini-folder"></span>
                             {/if}
@@ -229,8 +277,8 @@
                 </button>
             {:else}
             <a class="button transparent tile" href={item.url} draggable="false" onclick={(e) => (onopen?.(i, e) || openInternal(item.url, e.ctrlKey || e.metaKey)) && e.preventDefault()}
-                onauxclick={(e) => e.button === 1 && openInternal(item.url, true) && e.preventDefault()} title={titles ? item.url : item.title || host(item.url)} aria-label={item.title || host(item.url)}>
-                <SiteIcon url={item.url} title={item.title} {contained} {tint} />
+                onauxclick={(e) => e.button === 1 && openInternal(item.url, true) && e.preventDefault()} title={titles && item.title ? `${item.title}\n${item.url}` : item.title || host(item.url)} aria-label={item.title || host(item.url)}>
+                <SiteIcon url={item.url} title={item.title} {contained} {tint} custom={item.icon} />
                 {#if titles}
                     <span class="title" transition:collapse>{item.title || host(item.url)}</span>
                 {/if}
@@ -263,10 +311,80 @@
 
 {#if editing !== null}
     <div class="scrim" role="presentation" onclick={close} transition:pop={{ from: 1 }}></div>
-    <form class="dialog" onsubmit={submit} transition:pop>
+    <form
+        class="dialog"
+        onsubmit={submit}
+        transition:pop
+        onpaste={(e) => {
+            const file = !asFolder && imageIn(e.clipboardData);
+            if (!file) return;
+            e.preventDefault();
+            useImage(file);
+        }}
+        ondragover={(e) => !asFolder && e.dataTransfer?.types.includes("Files") && e.preventDefault()}
+        ondrop={(e) => {
+            const file = !asFolder && imageIn(e.dataTransfer);
+            if (!file) return;
+            e.preventDefault();
+            useImage(file);
+        }}
+    >
         <Text variant="subheading">
             {asFolder ? (editing >= 0 ? t("edit_folder") : t("new_folder")) : editing >= 0 ? t("edit_shortcut") : t("add_shortcut")}
         </Text>
+        {#if !asFolder}
+            <div class="icon-row">
+                <span class="icon-preview" aria-hidden="true">
+                    {#if previewUrl || iconRef}
+                        <SiteIcon url={previewUrl || url} title={title || host(url)} {contained} {tint} custom={iconRef} auto={!!previewUrl} />
+                    {:else}
+                        <span class="icon-empty"></span>
+                    {/if}
+                </span>
+                <span class="icon-buttons">
+                    <Button disabled={iconBusy} onclick={() => fileInput?.click()}>{t("upload_icon")}</Button>
+                    {#if iconRef}
+                        <Button
+                            transparent
+                            onclick={() => {
+                                iconRef = iconSite = iconError = "";
+                                iconSiteShown = false;
+                            }}>{t("reset_icon")}</Button
+                        >
+                    {:else if !iconSiteShown}
+                        <Button transparent onclick={() => (iconSiteShown = true)}>{t("icon_from_site")}</Button>
+                    {/if}
+                </span>
+                <input
+                    bind:this={fileInput}
+                    class="file"
+                    type="file"
+                    accept="image/*"
+                    tabindex="-1"
+                    aria-hidden="true"
+                    onchange={(e) => {
+                        const input = e.currentTarget;
+                        useImage(input.files?.[0]);
+                        input.value = "";
+                    }}
+                />
+            </div>
+            {#if iconSiteShown}
+                <Input
+                    bind:value={iconSite}
+                    aria-label={t("icon_from_site")}
+                    placeholder={t("icon_site_placeholder")}
+                    spellcheck="false"
+                    autocapitalize="off"
+                    onchange={applySite}
+                />
+            {/if}
+            {#if iconError}
+                <p class="icon-note error" role="alert">{iconError}</p>
+            {:else if !iconRef.startsWith("site:")}
+                <p class="icon-note">{t("icon_hint")}</p>
+            {/if}
+        {/if}
         <Input bind:value={title} bind:input={titleInput} aria-label={t("name")} placeholder={t("name")} />
         {#if !asFolder}
             <Input
@@ -309,6 +427,7 @@
             {readonly}
             {contained}
             {titles}
+            {fullNames}
             {tint}
             {onchange}
             label={items[inside].title || t("folder")}
@@ -388,6 +507,18 @@
         white-space: nowrap;
         text-overflow: ellipsis;
         transition: color calc(0.2s * var(--motion, 1));
+    }
+
+    /* full names: up to two lines, then cut; a long word breaks only when it can't fit */
+    .full .title {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        white-space: normal;
+        overflow-wrap: break-word;
+        line-height: 16px;
+        text-align: center;
     }
 
     .add {
@@ -561,6 +692,47 @@
         margin: 0 0 4px;
         font-size: 18px;
         font-weight: 600;
+    }
+
+    .icon-row {
+        display: flex;
+        align-items: center;
+        gap: var(--gap-2);
+    }
+
+    .icon-preview {
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        width: 56px;
+        height: 56px;
+    }
+
+    .icon-empty {
+        width: 48px;
+        height: 48px;
+        border-radius: 14px;
+        border: 1.5px dashed var(--helium-elevated-15);
+    }
+
+    .icon-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--gap-1);
+    }
+
+    .file {
+        display: none;
+    }
+
+    .icon-note {
+        margin: 0;
+        font-size: 13px;
+        color: var(--tertiary);
+    }
+
+    .icon-note.error {
+        color: var(--secondary);
     }
 
     .actions {

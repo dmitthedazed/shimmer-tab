@@ -4,36 +4,13 @@
 // needs synchronously.
 import { t } from "./i18n";
 import { loadCached } from "./storage.svelte";
-const DB = "shimmer-tab";
-const STORE = "kv";
+import { run, transact } from "./db";
 const OLD = "wallpaper"; // before several pictures: one still...
 const OLD_ANIM = "wallpaper-anim"; // ...and its GIF
 const OLD_LOOK = "wallpaper-look";
 const SET = "wallpaper-set";
 const blobKey = (id: string) => `wp:${id}`;
 const MAX = 2560;
-
-function open(): Promise<IDBDatabase> {
-    return new Promise((resolve, reject) => {
-        const req = indexedDB.open(DB, 1);
-        req.onupgradeneeded = () => req.result.createObjectStore(STORE);
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-    });
-}
-
-async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-    const db = await open();
-    try {
-        return await new Promise<T>((resolve, reject) => {
-            const req = work(db.transaction(STORE, mode).objectStore(STORE));
-            req.onsuccess = () => resolve(req.result);
-            req.onerror = () => reject(req.error);
-        });
-    } finally {
-        db.close();
-    }
-}
 
 // How text stays readable on any picture, worked out at import for each blur level from
 // what the window shows of it (cover crop, the same blur): the scheme whose text needs the
@@ -220,20 +197,6 @@ function show(entry: Entry | null) {
     wallpaper.id = entry ? index.cur : null;
     wallpaper.look = (index.cur && index.looks[index.cur]) || null;
     wallpaper.loaded = true;
-}
-
-async function transact(work: (store: IDBObjectStore) => void) {
-    const db = await open();
-    try {
-        await new Promise<void>((resolve, reject) => {
-            const tx = db.transaction(STORE, "readwrite");
-            work(tx.objectStore(STORE));
-            tx.oncomplete = () => resolve();
-            tx.onerror = () => reject(tx.error);
-        });
-    } finally {
-        db.close();
-    }
 }
 
 const get = (id: string) => run<Entry | undefined>("readonly", (s) => s.get(blobKey(id)));

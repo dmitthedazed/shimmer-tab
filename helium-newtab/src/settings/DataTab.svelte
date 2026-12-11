@@ -56,8 +56,8 @@
     <List>
         <Row name={t("export")} desc={t("settings_and_shortcuts_as")}>
             <Button
-                onclick={() => {
-                    note = exportSettings(settings);
+                onclick={async () => {
+                    note = await exportSettings(settings);
                     emphasize();
                 }}>{t("save")}</Button
             >

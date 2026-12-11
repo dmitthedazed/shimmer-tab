@@ -35,7 +35,7 @@ const TARGET_AREA = 0.66;
 const ALPHA = 24;
 
 /** Finds the drawn artwork on an n×n canvas and derives how to fit it optically. */
-function analyze(ctx: CanvasRenderingContext2D, n: number): { fit: Fit; fullBleed: boolean } {
+export function analyze(ctx: CanvasRenderingContext2D, n: number): { fit: Fit; fullBleed: boolean } {
     const { data } = ctx.getImageData(0, 0, n, n);
     let minX = n, minY = n, maxX = -1, maxY = -1, filled = 0;
     for (let y = 0; y < n; y++) {
