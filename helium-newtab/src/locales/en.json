@@ -415,5 +415,14 @@
     "found_shortcuts": "{count} found",
     "add_shortcuts_hint": "One link per line, a name before it if you like",
     "weather_city_not_found": "Can't find this city. Try its name in English",
-    "weather_offline": "No connection to the weather service right now"
+    "weather_offline": "No connection to the weather service right now",
+    "full_names": "Full names",
+    "full_names_desc": "Long names take a second line instead of being cut",
+    "upload_icon": "Upload icon",
+    "reset_icon": "Reset",
+    "icon_from_site": "Another site's icon",
+    "icon_site_placeholder": "Site to take the icon from",
+    "icon_not_read": "That file isn't a picture the browser can read.",
+    "icon_too_big": "That picture is too big. Pick one under 15 MB.",
+    "icon_hint": "You can also paste or drop a picture here. It stays on this device and isn't synced."
 }
