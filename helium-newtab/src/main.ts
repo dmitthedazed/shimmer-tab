@@ -6,7 +6,8 @@ import "./lock";
 import "./pointer";
 import App from "./App.svelte";
 import { applyCachedBrowserTheme } from "./theme";
+import { reopenForFocus } from "./focus";
 
 applyCachedBrowserTheme();
 
-mount(App, { target: document.getElementById("app")! });
+if (!reopenForFocus()) mount(App, { target: document.getElementById("app")! });

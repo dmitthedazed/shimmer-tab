@@ -27,6 +27,8 @@ export type Settings = {
     bangs: boolean;
     /** the search bar on the page; when off it shows up once you type */
     searchShown: boolean;
+    /** take the focus from the address bar on a new tab (focus.ts) */
+    focusSearch: boolean;
     /** the logo above the search at all */
     logoShown: boolean;
     /** Chrome's mark instead of Helium's, for those on Chrome */
@@ -95,6 +97,7 @@ export const defaults: Settings = {
     themeColor: "",
     bangs: true,
     searchShown: true,
+    focusSearch: false,
     logoShown: true,
     chromeLogo: false,
     engine: "browser",
