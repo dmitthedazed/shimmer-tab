@@ -18,6 +18,7 @@
     import { openInternal } from "./open";
     import BrowserLogo from "./brand/BrowserLogo.svelte";
     import { applyFavicon, brandState, initBrand, syncBrandState } from "./brand/customBrand.svelte";
+    import { focusRequested } from "./focus";
     import Stars from "./Stars.svelte";
     import WeatherBg, { skyFor, type Sky } from "./WeatherBg.svelte";
     import ImageBg from "./ImageBg.svelte";
@@ -513,6 +514,15 @@
         if (e.key === " " && target?.closest("button, a, [role=switch], [role=radio]")) return;
         searchInput.focus();
     }
+
+    // A tab reopened for focus (focus.ts) starts in the search bar, once. A hidden search bar
+    // stays hidden: the page has the focus, so typing still opens it.
+    let takeFocus = focusRequested;
+    $effect(() => {
+        if (!takeFocus || !searchInput) return;
+        takeFocus = false;
+        if (settings.searchShown && !settingsOpen) searchInput.focus();
+    });
 
     // Bang autocomplete: while a "!…" word is being typed at the end of the query,
     // list matching services; arrows move, Enter/Tab picks, Esc dismisses.

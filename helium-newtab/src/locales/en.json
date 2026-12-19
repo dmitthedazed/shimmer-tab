@@ -38,6 +38,8 @@
     "feels_like": "Feels like",
     "focus_mode": "Focus mode",
     "focus_mode_just_the": "Focus mode: just the search",
+    "focus_search": "Start in the search bar",
+    "focus_search_desc": "New tabs put the cursor here, not in the address bar",
     "fade_when_idle": "Hide when idle",
     "shortcuts_and_the_top_bar": "Shortcuts and clock fade until you move the mouse",
     "follow_the_browser_theme": "Same color as your browser",

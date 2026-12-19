@@ -7,8 +7,9 @@ import "./pointer";
 import App from "./App.svelte";
 import { applyCachedBrowserTheme } from "./theme";
 import { applyCachedFavicon } from "./brand/customBrand.svelte";
+import { reopenForFocus } from "./focus";
 
 applyCachedBrowserTheme();
 applyCachedFavicon();
 
-mount(App, { target: document.getElementById("app")! });
+if (!reopenForFocus()) mount(App, { target: document.getElementById("app")! });

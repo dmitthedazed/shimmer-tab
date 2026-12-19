@@ -26,6 +26,9 @@
 
 <List>
     <Toggle bind:checked={settings.searchShown} onchange={emphasize} name={t("show_search_bar")} desc={t("show_search_bar_desc")} />
+    {#if !WEB}
+        <Toggle bind:checked={settings.focusSearch} onchange={emphasize} name={t("focus_search")} desc={t("focus_search_desc")} />
+    {/if}
     <Row name={t("search_engine")}>
         <Dropdown
             width="196px"

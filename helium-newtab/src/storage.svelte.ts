@@ -49,6 +49,8 @@ export type Settings = {
     bangs: boolean;
     /** the search bar on the page; when off it shows up once you type */
     searchShown: boolean;
+    /** take the focus from the address bar on a new tab (focus.ts) */
+    focusSearch: boolean;
     /** the logo above the search at all */
     logoShown: boolean;
     /** browser logo preset ("auto", a browser id, or "custom") */
@@ -123,6 +125,7 @@ export const defaults: Settings = {
     themeColor: "",
     bangs: true,
     searchShown: true,
+    focusSearch: false,
     logoShown: true,
     browserLogo: "auto",
     logoStyle: "mono",
