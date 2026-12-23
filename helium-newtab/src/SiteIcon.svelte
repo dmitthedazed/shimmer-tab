@@ -4,8 +4,10 @@
     import { cachedMask, knockout, tintMask } from "./tint";
     import { fade } from "./motion";
     import { isDark } from "./scheme.svelte";
-    import { HeliumLogo } from "@imput/helium-prism";
-    import ChromeLogo, { brand } from "./ChromeLogo.svelte";
+    import BrowserLogo from "./brand/BrowserLogo.svelte";
+    import { getBrowserMeta } from "./brand/brands";
+    import { brandState } from "./brand/customBrand.svelte";
+    import { INTERNAL_SCHEMES } from "./open";
 
     type Props = {
         url: string;
@@ -30,7 +32,7 @@
     const local = $derived.by(() => {
         try {
             const u = new URL(url);
-            if (["chrome:", "helium:", "about:"].includes(u.protocol)) {
+            if (INTERNAL_SCHEMES.includes(u.protocol)) {
                 return { internal: true, label: "" }; // the name under the tile already says which
             }
             const h = u.hostname.replace(/\.+$/, "");
@@ -103,10 +105,15 @@
     });
     const letter = $derived((title || host).trim().charAt(0).toUpperCase() || "?");
     const hue = $derived([...host].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7));
+    const colorPlate = $derived(
+        !!local?.internal &&
+            !tint &&
+            (brandState.id === "custom" || brandState.style === "color" || !getBrowserMeta(brandState.id).hasColor),
+    );
 </script>
 
 <span
-    class={["site-icon", contained && "contained", (local || (icon && !icon.src)) && "letter", local && "local", local?.internal && "internal", local?.internal && brand.chrome && !tint && "chrome", tint && "tint", !icon && !local && "loading"]}
+    class={["site-icon", contained && "contained", (local || (icon && !icon.src)) && "letter", local && "local", local?.internal && "internal", colorPlate && "plate", tint && "tint", !icon && !local && "loading"]}
     style:--size="{size}px"
     style:--hue={hue}
     style:--tint={tint}
@@ -114,10 +121,20 @@
 >
     {#if local}
         {#if local.internal}
-            {#if brand.chrome && !tint}
-                <ChromeLogo height="{Math.round(size * 0.62)}px" />
+            {#if tint && brandState.id === "custom" && brandState.customLogo}
+                <span
+                    class="tinted custom-tint"
+                    style:background-color={tint}
+                    style:mask-image="url({brandState.customLogo})"
+                ></span>
             {:else}
-                <HeliumLogo height="{Math.round(size * 0.5)}px" />
+                <BrowserLogo
+                    id={brandState.id}
+                    style={brandState.style}
+                    height={Math.round(size * (colorPlate ? 0.62 : 0.5))}
+                    customSrc={brandState.customLogo}
+                    tint={!!tint}
+                />
             {/if}
         {:else}
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -256,9 +273,17 @@
         background: var(--tint, var(--helium-blue, #3450d1));
     }
 
-    /* in Chrome mode the colored mark sits on a light plate, like an app icon */
-    .internal.chrome {
+    /* in color/custom mode the mark sits on a light plate, like an app icon */
+    .internal.plate {
         background: #fff;
+        color: #111;
+    }
+
+    .tinted.custom-tint {
+        width: 62%;
+        height: 62%;
+        mask-position: center;
+        mask-size: contain;
     }
 
     .port {

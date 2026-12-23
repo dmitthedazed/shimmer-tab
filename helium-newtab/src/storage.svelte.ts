@@ -1,3 +1,6 @@
+import { BROWSER_IDS, type BrowserLogoSetting, type FaviconMode, type LogoStyle } from "./brand/brands";
+import { INTERNAL_SCHEMES } from "./open";
+
 /** a link, or a folder of links: `items` set and `url` empty */
 export type Shortcut = { title: string; url: string; items?: Shortcut[] };
 
@@ -29,8 +32,12 @@ export type Settings = {
     searchShown: boolean;
     /** the logo above the search at all */
     logoShown: boolean;
-    /** Chrome's mark instead of Helium's, for those on Chrome */
-    chromeLogo: boolean;
+    /** browser logo preset ("auto", a browser id, or "custom") */
+    browserLogo: BrowserLogoSetting;
+    /** built-in logo style: monochrome or full-color */
+    logoStyle: LogoStyle;
+    /** tab favicon mode: follow active logo or use custom image */
+    faviconMode: FaviconMode;
     /** where searches go: the browser's own engine, one from engines.ts, or "custom" */
     engine: string;
     /** custom engine's search URL, with %s for the query */
@@ -96,7 +103,9 @@ export const defaults: Settings = {
     bangs: true,
     searchShown: true,
     logoShown: true,
-    chromeLogo: false,
+    browserLogo: "auto",
+    logoStyle: "mono",
+    faviconMode: "match",
     engine: "browser",
     customEngine: "",
     suggestions: false,
@@ -159,6 +168,17 @@ export function normalize(raw: Record<string, unknown> | null | undefined): Sett
     if (raw && !["greeting", "wordmark", "clock", "bigClock", "mark"].includes(raw.logo as string))
         settings.logo = Object.keys(raw).length ? (raw.logoText === false ? "mark" : "wordmark") : defaults.logo;
     delete (settings as { logoText?: boolean }).logoText;
+    // migrate legacy chromeLogo toggle into browserLogo
+    if (raw && raw.chromeLogo === true && typeof raw.browserLogo !== "string") settings.browserLogo = "chrome";
+    delete (settings as { chromeLogo?: boolean }).chromeLogo;
+    if (
+        settings.browserLogo !== "auto" &&
+        settings.browserLogo !== "custom" &&
+        !BROWSER_IDS.includes(settings.browserLogo)
+    )
+        settings.browserLogo = defaults.browserLogo;
+    if (settings.logoStyle !== "mono" && settings.logoStyle !== "color") settings.logoStyle = defaults.logoStyle;
+    if (settings.faviconMode !== "match" && settings.faviconMode !== "custom") settings.faviconMode = defaults.faviconMode;
     // a backup from a newer or older version may carry values this one doesn't know
     if (!["performance", "balanced", "beauty"].includes(settings.effects)) settings.effects = defaults.effects;
     if (!["tab", "hour", "day", "never"].includes(settings.wallpaperEvery)) settings.wallpaperEvery = defaults.wallpaperEvery;
@@ -241,7 +261,7 @@ export function save(settings: Settings) {
     if (json !== stored) timer = setTimeout(flush, 500);
 }
 
-const SAFE_SCHEMES = ["http:", "https:", "chrome:", "helium:", "about:"];
+const SAFE_SCHEMES = ["http:", "https:", ...INTERNAL_SCHEMES];
 
 export function normalizeUrl(input: string) {
     const s = input.trim();
