@@ -592,11 +592,32 @@
     });
 
     type ListRow = { place: Place; text?: never } | { text: string; place?: never };
+    // a short list, as in Google's box; with suggestions on, some rows are kept for them
+    const MAX_ROWS = 8;
     const rows: ListRow[] = $derived(
         sugDismissed === query || !searchFocused || settingsOpen || bangSuggestions.length
             ? []
-            : [...places.map((place) => ({ place })), ...suggested.map((text) => ({ text }))],
+            : [
+                  ...places.slice(0, suggested.length ? 5 : MAX_ROWS).map((place) => ({ place })),
+                  ...suggested.map((text) => ({ text })),
+              ].slice(0, MAX_ROWS),
     );
+
+    // The list ends inside the window wherever the search bar sits, and scrolls past that.
+    function fitWindow(list: HTMLElement) {
+        const fit = () => {
+            const top = list.parentElement!.getBoundingClientRect().bottom + 8;
+            list.style.maxHeight = `${Math.max(96, window.innerHeight - top - 16)}px`;
+        };
+        fit();
+        // once more when the page has finished moving into place
+        const settle = setTimeout(fit, 700);
+        window.addEventListener("resize", fit);
+        return () => {
+            clearTimeout(settle);
+            window.removeEventListener("resize", fit);
+        };
+    }
 
     function pickRow(row: ListRow) {
         if (row.place) return void goTo(row.place);
@@ -619,6 +640,7 @@
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
                 sugIndex = e.key === "ArrowDown" ? (sugIndex + 1) % n : sugIndex <= 0 ? n - 1 : sugIndex - 1;
+                tick().then(() => document.querySelector(".places .active")?.scrollIntoView({ block: "nearest" }));
                 return;
             }
             if (e.key === "Enter" && !e.isComposing && rows[sugIndex]) {
@@ -984,7 +1006,7 @@
         {/if}
 
         {#if bangSuggestions.length}
-            <ul class="bang-list" role="listbox" aria-label={t("bangs")} transition:pop={{ from: 0.96, duration: 150 }}>
+            <ul {@attach fitWindow} class="bang-list" role="listbox" aria-label={t("bangs")} transition:pop={{ from: 0.96, duration: 150 }}>
                 {#each bangSuggestions as item, i (item.trigger + item.service)}
                     <li role="option" aria-selected={i === bangIndex}>
                         <button
@@ -1010,7 +1032,7 @@
         {/if}
 
         {#if rows.length}
-            <ul class="bang-list places" role="listbox" aria-label={t("places")} transition:pop={{ from: 0.96, duration: 150 }}>
+            <ul {@attach fitWindow} class="bang-list places" role="listbox" aria-label={t("places")} transition:pop={{ from: 0.96, duration: 150 }}>
                 {#each rows as row, i (row.place ? `${row.place.kind} ${row.place.tabId ?? row.place.url}` : `search ${row.text}`)}
                     <li role="option" aria-selected={i === sugIndex}>
                         <button
@@ -1602,6 +1624,8 @@
         outline-offset: -1.5px;
         box-shadow: 4px 4px 24px 0 var(--tooltip-shadow);
         transform-origin: top center;
+        overflow-y: auto;
+        overscroll-behavior: contain;
     }
 
     .bang-item {
@@ -1654,8 +1678,6 @@
     }
 
     .places {
-        max-height: min(420px, 50vh);
-        overflow-y: auto;
         text-align: left;
     }
 
