@@ -2,9 +2,24 @@
 // (refresh with `pnpm bangs:refresh`) and resolved like exsesx/helium-new-tab does.
 // The ~1 MB catalog is only fetched once a bang is typed.
 import { createBangResolver } from "./lib/bangs.js";
+import type { CustomBang } from "./storage.svelte";
 
 export type BangMatch = { url: string; service: string; siteOrigin: string };
 type Resolver = (text: string) => BangMatch | null;
+
+// the user's own (Settings → Search), looked up before the catalog
+let own: CustomBang[] = $state([]);
+export const setCustomBangs = (list: CustomBang[]) => void (own = list);
+
+function resolveOwn(text: string): BangMatch | null {
+    const m = text.match(/(?:^|\s)!(\S+)/);
+    const bang = m && own.find((b) => b.trigger === m[1].toLowerCase());
+    if (!bang) return null;
+    const rest = (text.slice(0, m.index) + " " + text.slice(m.index! + m[0].length)).trim();
+    const siteOrigin = new URL(bang.url.replace("%s", "x")).origin;
+    // a bare bang opens the site, like the catalog's do
+    return { url: rest ? bang.url.replace("%s", encodeURIComponent(rest)) : siteOrigin, service: bang.service, siteOrigin };
+}
 
 let resolver: Resolver | null = $state(null);
 type Entry = { s: string; ts: string[]; u: string };
@@ -32,6 +47,8 @@ export function loadBangs() {
 /** Sync lookup for the hint; null until the catalog is loaded. */
 export function resolveBang(text: string) {
     if (!hasBang(text)) return null;
+    const mine = resolveOwn(text);
+    if (mine) return mine;
     if (!resolver) loadBangs();
     return resolver?.(text) ?? null;
 }
@@ -39,6 +56,8 @@ export function resolveBang(text: string) {
 /** For submit: waits for the catalog if needed. */
 export async function resolveBangAsync(text: string) {
     if (!hasBang(text)) return null;
+    const mine = resolveOwn(text);
+    if (mine) return mine;
     await loadBangs();
     return resolver?.(text) ?? null;
 }
@@ -58,11 +77,17 @@ export type BangSuggestion = { trigger: string; service: string; origin: string 
  * ordered by popularity, so that order ranks them; an exact trigger match comes first.
  */
 export function suggestBangs(prefix: string, limit = 6): BangSuggestion[] {
+    const p = prefix.toLowerCase();
+    const suggest = (b: CustomBang) => ({ trigger: b.trigger, service: b.service, origin: new URL(b.url.replace("%s", "x")).origin });
+    const exact = own.filter((b) => b.trigger === p).map(suggest);
+    const mine = own
+        .filter((b) => b.trigger.startsWith(p) && b.trigger !== p)
+        .map(suggest);
     if (!resolver) {
         loadBangs();
-        return [];
+        return [...exact, ...mine].slice(0, limit);
     }
-    const p = prefix.toLowerCase();
+    const taken = new Set(own.map((b) => b.trigger));
     const found: (BangSuggestion & { rank: number })[] = [];
     const boosted = new Set<string>();
     for (let i = 0; i < catalog.length && found.length < 200; i++) {
@@ -70,7 +95,7 @@ export function suggestBangs(prefix: string, limit = 6): BangSuggestion[] {
         let best: string | null = null;
         for (const t of entry.ts) {
             const lt = t.toLowerCase();
-            if (lt.startsWith(p) && (best === null || lt.length < best.length)) best = lt;
+            if (lt.startsWith(p) && !taken.has(lt) && (best === null || lt.length < best.length)) best = lt;
         }
         if (best === null) continue;
         let origin = "";
@@ -86,8 +111,10 @@ export function suggestBangs(prefix: string, limit = 6): BangSuggestion[] {
         const rank = best === p ? -1e6 : boost >= 0 ? -1e5 + boost : i;
         found.push({ trigger: best, service: entry.s, origin, rank });
     }
-    return found
+    const rest = found
         .sort((a, b) => a.rank - b.rank)
-        .slice(0, limit)
         .map(({ trigger, service, origin }) => ({ trigger, service, origin }));
+    // Enter takes the first row, so what was typed in full comes before the user's longer ones
+    if (rest[0]?.trigger === p) exact.push(rest.shift()!);
+    return [...exact, ...mine, ...rest].slice(0, limit);
 }

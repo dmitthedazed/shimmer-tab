@@ -4,7 +4,7 @@
     import { cubicOut } from "svelte/easing";
     import { t } from "../i18n";
     import { flip, grow, pop } from "../motion";
-    import { wallpaper, selectWallpaper, removeWallpaper } from "../wallpaper.svelte";
+    import { adjust, wallpaper, selectWallpaper, removeWallpaper } from "../wallpaper.svelte";
     import type { Settings } from "../storage.svelte";
     import { offerUndo } from "../undo.svelte";
     import Row from "../Row.svelte";
@@ -71,6 +71,9 @@
                             style:background-image="url({item.url})"
                             onclick={() => selectWallpaper(item.id)}
                         ></button>
+                        {#if item.video}
+                            <svg class="clip" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z" /></svg>
+                        {/if}
                         <button type="button" class="drop" aria-label="{t('remove')} {t('picture').toLowerCase()} {i + 1}" title={t("remove")} onclick={() => dropPicture(item.id)}>
                             <IconX />
                         </button>
@@ -104,6 +107,9 @@
                     {/if}
                 </div>
             {/if}
+            <Row name={t("adjust_picture")}>
+                <Button onclick={() => (adjust.open = true)}>{t("adjust")}</Button>
+            </Row>
             <Slider
                 name={t("blur")}
                 label={t("blur")}
@@ -173,6 +179,17 @@
 
     .thumb .pick:active {
         scale: 0.96;
+    }
+
+    .clip {
+        position: absolute;
+        bottom: 4px;
+        left: 4px;
+        width: 14px;
+        height: 14px;
+        fill: #fff;
+        filter: drop-shadow(0 0 2px rgb(0 0 0 / 0.7));
+        pointer-events: none;
     }
 
     /* small circle like the shortcuts' edit button, shown on hover */

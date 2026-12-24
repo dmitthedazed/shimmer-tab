@@ -30,6 +30,7 @@
                     <Toggle bind:checked={settings.fullNames} onchange={emphasize} name={t("full_names")} desc={t("full_names_desc")} />
                 </div>
             {/if}
+            <Toggle bind:checked={settings.folderTabs} onchange={emphasize} name={t("folder_tabs")} desc={t("folder_tabs_desc")} />
             <Toggle bind:checked={settings.iconTint} onchange={emphasize} name={t("single_color")} desc={t("paint_all_icons_in")} />
             {#if settings.iconTint}
                 <div class="more" transition:grow>

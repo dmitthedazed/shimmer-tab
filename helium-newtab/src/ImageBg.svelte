@@ -1,57 +1,112 @@
 <script lang="ts">
+    import { onMount } from "svelte";
+    import { frameStyle, type Frame } from "./framing";
     import { wallpaper, loadWallpaper, lookAt } from "./wallpaper.svelte";
     import { ms } from "./motion";
 
-    /** blur radius in px; dim: whether the readability veil is on, veil: its strength factor, picture: the veil in the page palette (the picture's colors) */
-    let { blur = 0, dim = true, veil = 1, picture = false }: { blur?: number; dim?: boolean; veil?: number; picture?: boolean } = $props();
+    /** blur radius in px; veil: how much of the readability veil is drawn (0: off); picture: the
+     * veil in the page palette (the picture's colors); play: GIFs and videos move */
+    type Props = { blur?: number; veil?: number; picture?: boolean; play?: boolean };
+    let { blur = 0, veil = 1, picture = false, play = true }: Props = $props();
+
+    // A new tab starts from the picture's small preview (known at once, from localStorage), blurred,
+    // so no other color shows while IndexedDB hands over the real one.
+    let thumb = $state(wallpaper.loaded ? "" : wallpaper.thumb);
+    const quick = !!thumb;
+
+    onMount(() => document.getElementById("boot")?.remove());
 
     loadWallpaper();
 
-    // a GIF plays unless the system asks for less motion; then its first frame stays
+    // a GIF or a video plays unless the system asks for less motion; then its first frame stays.
+    // A video also rests in Speed: decoding it is the most a wallpaper can cost.
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const src = $derived(still ? wallpaper.url : (wallpaper.animUrl ?? wallpaper.url));
+    const moves = $derived(!!wallpaper.animUrl && !still && (play || !wallpaper.video));
+    const src = $derived(moves ? wallpaper.animUrl : wallpaper.url);
     // veil worked out at import for how much blur is on, so text always reads
-    const look = $derived(lookAt(blur));
+    const look = $derived(lookAt(blur, veil));
 
     // a new picture fades in over the previous one, which is dropped once it is covered
-    let layers = $state<{ key: number; src: string; shown: boolean }[]>([]);
+    type Layer = { key: number; src: string; still: string; video: boolean; frame: Frame | null; shown: boolean };
+    let layers = $state<Layer[]>([]);
     let key = 0;
     $effect(() => {
-        const s = src;
-        if (!s || layers.at(-1)?.src === s) return;
-        layers.push({ key: key++, src: s, shown: false });
+        const [s, frame] = [src, wallpaper.frame];
+        if (!s) return;
+        const last = layers.at(-1);
+        if (last?.src === s) last.frame = frame;
+        else layers.push({ key: key++, src: s, still: wallpaper.url!, video: moves && wallpaper.video, frame, shown: false });
     });
 
     function loaded(k: number) {
         const i = layers.findIndex((l) => l.key === k);
-        if (i < 0) return;
+        if (i < 0 || layers[i].shown) return;
         layers[i].shown = true;
+        if (thumb) setTimeout(() => (thumb = ""), ms(400));
         if (i > 0) setTimeout(() => (layers = layers.filter((l) => l.key >= k)), ms(700));
     }
+
+    // a hidden tab has no use for the next frames
+    function pauseHidden(video: HTMLVideoElement) {
+        const sync = () => (document.hidden ? video.pause() : void video.play().catch(() => {}));
+        document.addEventListener("visibilitychange", sync);
+        return () => document.removeEventListener("visibilitychange", sync);
+    }
+
+    const ready = (e: Event, k: number) => {
+        // a picture that is ready at once would get its class before it was ever painted
+        // hidden, and pop in instead of fading: settle the hidden style first
+        void (e.currentTarget as HTMLElement).offsetWidth;
+        loaded(k);
+    };
+    const drop = (k: number) => (layers = layers.filter((l) => l.key !== k));
 </script>
 
-<div class={["image", layers.length > 1 && "switching"]} aria-hidden="true">
+<div class={["image", layers.length > 1 && "switching"]} style:--blur="{blur}px" aria-hidden="true">
+    {#if thumb}
+        <img src={thumb} alt="" class="thumb" decoding="sync" />
+        {#if wallpaper.frame}
+            <img src={thumb} alt="" class="framed" style={frameStyle(wallpaper.frame)} decoding="sync" />
+        {/if}
+    {/if}
     {#each layers as layer (layer.key)}
         <!-- decoded off the main thread; fades in over the gradient / previous picture once ready -->
-        <img
-            src={layer.src}
-            alt=""
-            class="bg-fade"
-            decoding="async"
-            class:shown={layer.shown}
-            style:--blur="{blur}px"
-            onload={(e) => {
-                // an image that is ready at once would get its class before it was ever painted
-                // hidden, and pop in instead of fading: settle the hidden style first
-                void (e.currentTarget as HTMLElement).offsetWidth;
-                loaded(layer.key);
-            }}
-            onerror={() => (layers = layers.filter((l) => l.key !== layer.key))}
-        />
+        <div class={["layer", "bg-fade", quick && layer.key === 0 && "quick", layer.shown && "shown"]}>
+            {#if layer.frame}
+                <!-- around a picture smaller than the window, and behind its blurred edges -->
+                <img src={layer.still} alt="" class="thumb around" decoding="async" />
+            {/if}
+            {#if layer.video}
+                <video
+                    src={layer.src}
+                    class={["media", layer.frame && "framed"]}
+                    style={layer.frame && frameStyle(layer.frame)}
+                    muted
+                    loop
+                    autoplay
+                    playsinline
+                    disablepictureinpicture
+                    onloadeddata={(e) => ready(e, layer.key)}
+                    onerror={() => drop(layer.key)}
+                    {@attach pauseHidden}
+                ></video>
+            {:else}
+                <img
+                    src={layer.src}
+                    alt=""
+                    class={["media", layer.frame && "framed"]}
+                    style={layer.frame && frameStyle(layer.frame)}
+                    decoding="async"
+                    onload={(e) => ready(e, layer.key)}
+                    onerror={() => drop(layer.key)}
+                />
+            {/if}
+        </div>
     {/each}
+    <!-- public/boot.js works out the same veil for the first frame -->
     <div
         class={["scrim", look.light && "light"]}
-        style:opacity={dim ? look.scrim * veil : 0}
+        style:opacity={look.scrim}
         style:--scrim={picture ? "var(--bg-surface)" : null}
     ></div>
 </div>
@@ -66,32 +121,69 @@
         background: linear-gradient(hsl(234 40% 14%), hsl(230 47% 29%));
     }
 
+    .layer {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        scale: 1.05;
+        transition:
+            opacity calc(0.7s * var(--motion, 1)) cubic-bezier(0.215, 0.61, 0.355, 1),
+            scale calc(0.9s * var(--motion, 1)) cubic-bezier(0.215, 0.61, 0.355, 1);
+    }
+
     /* bleed past the edges so the blur never fades to transparent at the border */
-    img {
+    .media {
         position: absolute;
         inset: calc(var(--blur) * -2);
         width: calc(100% + var(--blur) * 4);
         height: calc(100% + var(--blur) * 4);
         object-fit: cover;
         filter: blur(var(--blur));
-        opacity: 0;
-        scale: 1.05;
-        transition:
-            opacity calc(0.7s * var(--motion, 1)) cubic-bezier(0.215, 0.61, 0.355, 1),
-            scale calc(0.9s * var(--motion, 1)) cubic-bezier(0.215, 0.61, 0.355, 1),
-            filter calc(0.25s * var(--motion, 1)) ease;
+        transition: filter calc(0.25s * var(--motion, 1)) ease;
+    }
+
+    /* moved or resized: frameStyle() says where */
+    .framed {
+        position: absolute;
+        inset: auto;
+        max-width: none;
+        object-fit: fill;
     }
 
     /* Speed: a plain fade, no zoom (lock.css leaves .bg-fade's transitions alone) */
-    :global(:root[data-fx="performance"]) img {
+    :global(:root[data-fx="performance"]) .layer {
         scale: 1;
         transition: opacity calc(0.4s * var(--motion, 1)) linear;
     }
 
     /* Prism's motion: fades in while settling from a slight zoom */
-    img.shown {
+    .layer.shown {
         opacity: 1;
         scale: 1;
+    }
+
+    /* over its own preview the picture only sharpens: no zoom, no slow fade */
+    .layer.quick,
+    :global(:root[data-fx="performance"]) .layer.quick {
+        scale: 1;
+        transition: opacity calc(0.2s * var(--motion, 1)) linear;
+    }
+
+    /* bleeds past the edges, where the blur would let the gradient through */
+    .thumb {
+        position: absolute;
+        inset: -40px;
+        width: calc(100% + 80px);
+        height: calc(100% + 80px);
+        object-fit: cover;
+        filter: blur(16px);
+    }
+
+    .thumb.around {
+        filter: blur(40px);
+        inset: -80px;
+        width: calc(100% + 160px);
+        height: calc(100% + 160px);
     }
 
     /* dark navy under light text, Prism's light surface under dark text (wallpaper.svelte.ts) */

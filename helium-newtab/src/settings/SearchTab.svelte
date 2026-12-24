@@ -3,11 +3,12 @@
     import { t } from "../i18n";
     import { grow } from "../motion";
     import { ENGINES, suggestEndpoint } from "../engines";
-    import { grantOrigin, WEB } from "../permissions.svelte";
+    import { grant, grantOrigin, revoke, WEB } from "../permissions.svelte";
     import type { Settings } from "../storage.svelte";
     import Row from "../Row.svelte";
     import List from "./List.svelte";
     import PermToggle from "./PermToggle.svelte";
+    import CustomBangs from "./CustomBangs.svelte";
 
     let { settings = $bindable(), emphasize, advanced }: { settings: Settings; emphasize: () => void; advanced: boolean } = $props();
 
@@ -65,6 +66,16 @@
             desc={suggestEndpoint(settings.engine) ? t("suggestions_desc") : t("suggestions_pick_engine")}
         />
     {/if}
+    {#if !WEB}
+        <PermToggle
+            bind:checked={settings.places}
+            request={() => grant("places")}
+            release={() => revoke("places")}
+            onchange={emphasize}
+            name={t("places")}
+            desc={t("places_desc")}
+        />
+    {/if}
     {#if advanced}
         <div class="more" transition:grow>
             <Toggle bind:checked={settings.bangs} onchange={emphasize} name={t("bangs")} desc={t("yt_cats_w_helium")} />
@@ -72,3 +83,7 @@
         </div>
     {/if}
 </List>
+
+{#if advanced && settings.bangs}
+    <CustomBangs bind:settings />
+{/if}

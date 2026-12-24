@@ -3,7 +3,7 @@
     import { onMount, tick } from "svelte";
     import { drop, morphPage, ms, pop, recede, reveal, setMotionSpeed, still } from "./motion";
     import { forceScheme, type Forced } from "./scheme.svelte";
-    import { perms } from "./permissions.svelte";
+    import { hasOrigin, perms } from "./permissions.svelte";
     import {
         Button,
         GradientShimmer,
@@ -12,8 +12,8 @@
         Tooltip,
         IconBang,
     } from "@imput/helium-prism";
-    import { searchUrl, suggestEndpoint, suggestions } from "./engines";
-    import { hasBang, resolveBang, resolveBangAsync, suggestBangs } from "./bangs.svelte";
+    import { engineOrigin, ENGINES, searchUrl, suggestEndpoint, suggestions } from "./engines";
+    import { hasBang, resolveBang, resolveBangAsync, setCustomBangs, suggestBangs } from "./bangs.svelte";
     import { answer } from "./calc";
     import { openInternal } from "./open";
     import BrowserLogo from "./brand/BrowserLogo.svelte";
@@ -27,8 +27,12 @@
     import UndoToast from "./UndoToast.svelte";
     import { checkLatest, dismiss, fromZip, updatedNotice, type Notice } from "./updates";
     import { watchFrames } from "./perf";
-    import { lookAt, wallpaper } from "./wallpaper.svelte";
+    import { adjust, lookAt, wallpaper } from "./wallpaper.svelte";
     import Shortcuts from "./Shortcuts.svelte";
+    import FolderTabs from "./FolderTabs.svelte";
+    import EngineIcon from "./EngineIcon.svelte";
+    import EngineMenu from "./EngineMenu.svelte";
+    import { THEMES, themeOf } from "./themes";
     import SiteIcon from "./SiteIcon.svelte";
     import WeatherIcon from "./WeatherIcon.svelte";
     import { describe, getWeather, peekWeather, weatherProblem, type Weather, type WeatherProblem } from "./weather";
@@ -47,6 +51,7 @@
     import {
         applyBrowserTheme,
         applySeedTheme,
+        applyTheme,
         setPictureAccent,
         pictureSeed,
         hasFileAccess,
@@ -56,6 +61,7 @@
     } from "./theme";
 
     let settings: SettingsData = $state(loadCached());
+    $effect.pre(() => setCustomBangs(settings.customBangs));
 
     // decided before the first paint, and kept for an hour so new tabs don't reroll it
     const greeting = (() => {
@@ -106,10 +112,16 @@
     // The starfield forces Prism's dark colors, a picture whichever scheme reads best on it
     // (wallpaper.svelte.ts). On load that happens right away; when switching, every color
     // eases over in step with the background reveal.
-    const look = $derived(bg === "image" ? lookAt(settings.imageBlur) : null);
+    const veil = $derived(!settings.wallpaperDim ? 0 : settings.effects === "beauty" ? 0.5 : 1);
+    const look = $derived(bg === "image" ? lookAt(settings.imageBlur, veil) : null);
     const mode: Forced = $derived(
-        look ? (look.light ? "light" : "dark") : bg === "stars" || bg === "weather" ? "dark" : null,
+        look ? (look.light ? "light" : "dark") : bg === "stars" || bg === "weather" ? "dark" : (themeOf(settings.theme)?.scheme ?? null),
     );
+    // a ready palette, unless the wallpaper calls for the other scheme (a light one on the stars)
+    const theme = $derived.by(() => {
+        const picked = themeOf(settings.theme);
+        return picked && picked.scheme === mode ? picked : null;
+    });
     const root = document.documentElement;
     const picture = (on: typeof look) => {
         root.toggleAttribute("data-picture", !!on);
@@ -120,14 +132,25 @@
     $effect(() => {
         root.dataset.fx = settings.effects;
     });
+    // the Black theme: backgrounds with colors of their own go black too
+    const black = () => root.toggleAttribute("data-black", theme === THEMES.black);
+    black();
+    $effect(() => void black());
     // animation speed (Settings → Look → Effects), also before the wallpaper mounts; its
     // slider is hidden in Speed, so there the moving wallpapers keep their own pace
     const motionSpeed = () => (settings.effects === "performance" ? 1 : settings.animSpeed);
     setMotionSpeed(motionSpeed());
     $effect(() => setMotionSpeed(motionSpeed()));
+    // the shimmer's frame cap (patches/@imput__helium-prism.patch): its wave is slow and soft, 30
+    // frames a second look the same and cost a fraction on a fast display; Speed holds it still
+    const FPS = { performance: 0, balanced: 30, beauty: 60 };
+    const capFrames = () => ((globalThis as { __shimmerFps?: number }).__shimmerFps = FPS[settings.effects]);
+    capFrames();
+    $effect.pre(() => void capFrames());
     forceScheme(mode);
     picture(look);
-    if (settings.browserTheme || (settings.pictureColors && bg === "image")) refreshBrowserTheme();
+    if (theme) applyTheme(theme);
+    else if (settings.browserTheme || (settings.pictureColors && bg === "image")) refreshBrowserTheme();
     let darkBg = bg;
     $effect(() => {
         const switching = bg !== darkBg;
@@ -137,7 +160,7 @@
             // a new picture may flip the scheme: ease that too
             forceScheme(next, ms(switching ? 1100 : 600));
             picture(nextLook);
-            if (settings.browserTheme && refreshBrowserTheme()) themeVersion++;
+            if (!theme && settings.browserTheme && refreshBrowserTheme()) themeVersion++;
         };
         // a frame later, so the outgoing wallpaper has captured its own colors first
         if (switching) requestAnimationFrame(apply);
@@ -167,6 +190,11 @@
     });
     const speedNotice = $derived(settings.effectsAuto && settings.effects === "performance");
 
+    // the picture is moved and resized on the page itself: the settings step aside
+    $effect(() => {
+        if (adjust.open) settingsOpen = false;
+    });
+
     // which wallpaper is on screen, for picking the transition into the next one
     let shownBg: string = bg;
     function enter(node: Element) {
@@ -186,15 +214,17 @@
     // gets its parent's shift twice.
     const movers = () =>
         document.querySelectorAll<HTMLElement>(
-            ".shell > :not(.below), .below .divider, .shortcuts > *, .datetime > *",
+            ".shell > :not(.below), .below .divider, .strip > *, .shortcuts > *, .datetime > *",
         );
     let before = new Map<HTMLElement, DOMRect>();
     $effect.pre(() => {
         settings.align;
+        settings.valign;
         before = new Map([...movers()].map((el) => [el, el.getBoundingClientRect()]));
     });
     $effect(() => {
         settings.align;
+        settings.valign;
         if (still()) return;
         for (const [el, was] of before) {
             const now = el.getBoundingClientRect();
@@ -306,6 +336,11 @@
     async function syncTheme() {
         // a quicker later run (the next picture already) wins over a slow earlier one
         const run = ++themeRun;
+        if (theme) {
+            themeSource = null;
+            if (applyTheme(theme)) themeVersion++;
+            return;
+        }
         const seed = pictureUrl ? await pictureSeed(pictureUrl) : null;
         if (run !== themeRun) return;
         if (!settings.browserTheme) {
@@ -407,7 +442,7 @@
     $effect(() => {
         if (!ready) return;
         // the picture is read first so a switch of pictures re-runs this even with browser colors on
-        const on = !!pictureUrl || settings.browserTheme;
+        const on = !!theme || !!pictureUrl || settings.browserTheme;
         const run = async () => {
             if (on) {
                 await syncTheme();
@@ -489,6 +524,8 @@
     let searchFocused = $state(false);
     const searchTucked = $derived(!settings.searchShown && !searchFocused && !query);
 
+    let folderTabs: FolderTabs | undefined = $state();
+
     // Number keys: 1–9 open the matching shortcut. Ctrl/Cmd opens it in a background tab.
     // Matches on the physical key (e.code) so Shift+digit still counts.
     function openByNumber(e: KeyboardEvent): boolean {
@@ -499,7 +536,8 @@
         if (settingsOpen || addingShortcuts || document.querySelector(".scrim")) return false;
         const target = e.target as HTMLElement | null;
         if (target?.closest("input, textarea, select, [contenteditable]")) return false;
-        const link = settings.links[Number(m[1]) - 1];
+        const n = Number(m[1]) - 1;
+        const link = settings.folderTabs ? folderTabs?.linkAt(n) : settings.links[n];
         if (!link?.url) return false;
         const newTab = e.ctrlKey || e.metaKey;
         if (openInternal(link.url, newTab)) return true;
@@ -557,15 +595,21 @@
     let sugIndex = $state(-1);
     let sugDismissed: string | null = $state(null);
     $effect(() => {
+        void perms.epoch;
         const text = asked.trim();
         const engine = settings.engine;
-        if (!settings.suggestions || !suggestEndpoint(engine) || !text || keyword || bangPrefix !== null) {
+        const endpoint = suggestEndpoint(engine);
+        if (!settings.suggestions || !endpoint || !text || keyword || bangPrefix !== null) {
             suggested = [];
             return;
         }
         // the previous list stays up while typing; it is swapped when the new one arrives
         const ctl = new AbortController();
-        const timer = setTimeout(() => {
+        const timer = setTimeout(async () => {
+            // access to this engine may not be granted (a synced or imported setting)
+            const allowed = await hasOrigin(endpoint);
+            if (ctl.signal.aborted) return;
+            if (!allowed) return void (suggested = []);
             suggestions(engine, text, ctl.signal).then(
                 (list) => {
                     if (typed === null) suggested = list.filter((s) => s !== text);
@@ -584,7 +628,8 @@
     $effect(() => {
         const text = asked.trim();
         sugIndex = -1;
-        if (!hasPlaces() || !searchFocused || keyword || bangPrefix !== null || bang || result) {
+        void perms.places; // the APIs show up once the optional permission is granted
+        if (!settings.places || !hasPlaces() || !searchFocused || keyword || bangPrefix !== null || bang || result) {
             places = [];
             return;
         }
@@ -597,11 +642,18 @@
         return () => (stale = true);
     });
 
+    // the engine menu under the search icon
+    let engineOpen = $state(false);
+    const engineSite = $derived(engineOrigin(settings.engine, settings.customEngine));
+    const engineName = $derived(
+        ENGINES[settings.engine]?.name ?? t(settings.engine === "custom" && engineSite ? "custom" : "browser_default"),
+    );
+
     type ListRow = { place: Place; text?: never } | { text: string; place?: never };
     // a short list, as in Google's box; with suggestions on, some rows are kept for them
     const MAX_ROWS = 8;
     const rows: ListRow[] = $derived(
-        sugDismissed === asked || !searchFocused || settingsOpen || bangSuggestions.length
+        sugDismissed === asked || !searchFocused || settingsOpen || engineOpen || bangSuggestions.length
             ? []
             : [
                   ...places.slice(0, suggested.length ? 5 : MAX_ROWS).map((place) => ({ place })),
@@ -612,8 +664,9 @@
     // The list ends inside the window wherever the search bar sits, and scrolls past that.
     function fitWindow(list: HTMLElement) {
         const fit = () => {
-            const top = list.parentElement!.getBoundingClientRect().bottom + 8;
-            list.style.maxHeight = `${Math.max(96, window.innerHeight - top - 16)}px`;
+            const bar = list.parentElement!.getBoundingClientRect();
+            const room = settings.valign === "bottom" ? bar.top : window.innerHeight - bar.bottom;
+            list.style.maxHeight = `${Math.max(96, room - 24)}px`;
         };
         fit();
         // once more when the page has finished moving into place
@@ -799,6 +852,18 @@
         }
     }
 
+
+    /** Prism's tooltip opens to the right of the cursor, wherever the window ends: move it back in */
+    function keepTipInWindow(el: HTMLElement) {
+        const fit = () =>
+            requestAnimationFrame(() => {
+                const tip = el.querySelector<HTMLElement>("[popover]");
+                if (tip) tip.style.translate = `${Math.min(0, innerWidth - tip.offsetLeft - tip.offsetWidth)}px 0`;
+            });
+        const events = ["pointerenter", "pointermove", "focusin"];
+        for (const name of events) el.addEventListener(name, fit);
+        return () => events.forEach((name) => el.removeEventListener(name, fit));
+    }
 </script>
 
 <!-- backgrounds crossfade when switched -->
@@ -831,13 +896,14 @@
                 />
             {/key}
         {:else if bg === "image"}
-            <ImageBg blur={settings.imageBlur} dim={settings.wallpaperDim} veil={settings.effects === "beauty" ? 0.5 : 1} picture={settings.pictureColors} />
+            <ImageBg blur={settings.imageBlur} {veil} picture={settings.pictureColors} play={settings.effects !== "performance"} />
         {:else if bg === "weather"}
             <WeatherBg
                 sky={skyPreview?.sky ?? (forecast ? skyFor(forecast.code) : "clear")}
                 hour={skyPreview?.hour ?? forecast?.hour}
                 brisk={!!skyPreview}
-                fps={settings.effects === "performance" ? 20 : 30}
+                fps={{ performance: 12, balanced: 24, beauty: 30 }[settings.effects]}
+                fine={settings.effects === "beauty"}
             />
         {/if}
     </div>
@@ -884,7 +950,7 @@
         {#if barWeather}
             {@const w = barWeather}
             {@const info = describe(w.code)}
-            <span class="group" transition:pop>
+            <span class="group" transition:pop {@attach keepTipInWindow}>
             <Tooltip>
                 {#snippet anchor()}
                     <!-- focusable so the tooltip opens from the keyboard -->
@@ -917,6 +983,26 @@
                             {#if w.humidity !== undefined}<dt>{t("humidity")}</dt><dd>{w.humidity}%</dd>{/if}
                             {#if w.wind !== undefined}<dt>{t("wind")}</dt><dd>{w.wind} {w.unit === "F" ? "mph" : "km/h"}</dd>{/if}
                         </dl>
+                        {#if w.hours?.length}
+                            <div class="wd-hours">
+                                {#each w.hours as h (h.at)}
+                                    <span>
+                                        <small>{new Date(h.at).toLocaleTimeString([], { hour: "numeric", minute: settings.hour12 ? undefined : "2-digit", hour12: settings.hour12 })}</small>
+                                        <WeatherIcon kind={describe(h.code).kind} day={h.day} />
+                                        {h.temp}°
+                                    </span>
+                                {/each}
+                            </div>
+                        {/if}
+                        {#if (w.days?.length ?? 0) > 1}
+                            <div class="wd-days">
+                                {#each w.days!.slice(1) as d (d.date)}
+                                    <span>{new Date(`${d.date}T12:00`).toLocaleDateString([], { weekday: "long" })}</span>
+                                    <WeatherIcon kind={describe(d.code).kind} day />
+                                    <span>{d.high}° <small>{d.low}°</small></span>
+                                {/each}
+                            </div>
+                        {/if}
                     </div>
                 {/snippet}
             </Tooltip>
@@ -947,9 +1033,10 @@
 {/snippet}
 
 <main
+    inert={adjust.open}
     style:--below="{belowH}px"
     style:--align={side}
-    class={["shell", side && "side", !settings.logoShown && "no-logo", searchTucked && "no-search", idle && "idle", settled && "settled", bg !== "none" && "glass-children", !arrived && "waiting", entrance && "entrance"]}>
+    class={["shell", side && "side", settings.valign !== "center" && settings.valign, !settings.logoShown && "no-logo", searchTucked && "no-search", idle && "idle", settled && "settled", bg !== "none" && "glass-children", !arrived && "waiting", entrance && "entrance"]}>
     <!-- fixed box: both variants swap in place without moving the search -->
     {#if settings.logoShown}
     <div class="logo" transition:pop>
@@ -1012,7 +1099,7 @@
                     {:else if bang}
                         <IconBang />
                     {:else}
-                        <IconSearch />
+                        <EngineIcon engine={settings.engine} custom={settings.customEngine} name={engineName} />
                     {/if}
                 </span>
                 {#if bang}
@@ -1020,6 +1107,28 @@
                 {/if}
             {/snippet}
         </Input>
+
+        {#if !bang}
+            <!-- over the icon: Prism hides what is inside the field from screen readers -->
+            <button
+                type="button"
+                class="engine-button"
+                aria-haspopup="menu"
+                aria-expanded={engineOpen}
+                title={t("change_engine", { name: engineName })}
+                aria-label={t("change_engine", { name: engineName })}
+                onclick={() => (engineOpen = !engineOpen)}
+            ></button>
+        {/if}
+        {#if engineOpen}
+            <EngineMenu
+                bind:settings
+                onclose={() => {
+                    engineOpen = false;
+                    searchInput?.focus();
+                }}
+            />
+        {/if}
 
         {#if result}
             <div class="answer" aria-live="polite" transition:pop>{copied === result.value ? t("copied") : `= ${result.text}`}</div>
@@ -1052,7 +1161,7 @@
         {/if}
 
         {#if rows.length}
-            <ul {@attach fitWindow} class="bang-list places" role="listbox" aria-label={t("places")} transition:pop={{ from: 0.96, duration: 150 }}>
+            <ul {@attach fitWindow} class="bang-list places" role="listbox" aria-label={t(places.length ? "places" : "suggestions")} transition:pop={{ from: 0.96, duration: 150 }}>
                 {#each rows as row, i (row.place ? `${row.place.kind} ${row.place.tabId ?? row.place.url}` : `search ${row.text}`)}
                     <li role="option" aria-selected={i === sugIndex}>
                         <button
@@ -1084,6 +1193,20 @@
     <div class="below" bind:clientHeight={belowH}>
         {#if settings.shortcuts && !settings.quiet}
             <div class="row" transition:pop={{ from: 0.96, duration: 200 }}>
+            {#if settings.folderTabs}
+                <FolderTabs
+                    bind:this={folderTabs}
+                    bind:items={settings.links}
+                    readonly={settings.lockShortcuts}
+                    contained={settings.iconStyle === "contained"}
+                    titles={settings.shortcutTitles}
+                    fullNames={settings.fullNames}
+                    numbers={settings.shortcutKeys}
+                    {tint}
+                    label={t("shortcuts")}
+                    onchange={emphasize}
+                />
+            {:else}
             <Shortcuts
                 bind:items={settings.links}
                 readonly={settings.lockShortcuts}
@@ -1095,6 +1218,7 @@
                 label={t("shortcuts")}
                 onchange={emphasize}
             />
+            {/if}
             </div>
         {/if}
         {#if settings.topSites && top.length && !settings.quiet}
@@ -1189,6 +1313,12 @@
 {/if}
 
 <UndoToast />
+
+{#if adjust.open && bg === "image"}
+    {#await import("./WallpaperAdjust.svelte") then { default: WallpaperAdjust }}
+        <WallpaperAdjust />
+    {/await}
+{/if}
 
 {#if addingShortcuts}
     {#await loadAdd() then { default: AddShortcuts }}
@@ -1300,6 +1430,11 @@
         display: grid;
         place-items: center;
         height: 56px;
+    }
+
+    /* also between a white logo and a white picture, or black and black */
+    :global(:root[data-picture]) .logo {
+        filter: drop-shadow(0 0 1px var(--halo-ink)) drop-shadow(0 0 5px var(--halo-ink));
     }
 
     .logo-variant {
@@ -1435,6 +1570,24 @@
         padding-inline: max(16px, 8vw);
     }
 
+    /* right under the date line, or with the last row just above the window's edge */
+    .shell.top {
+        padding-top: 72px;
+    }
+
+    .shell.bottom {
+        padding-top: max(48px, calc(100vh - 56px - var(--search) - var(--logo) - var(--below, 0px)));
+        padding-bottom: 48px;
+    }
+
+    /* lists open upward there: below the search is only the window's edge */
+    .shell.bottom .bang-list,
+    .shell.bottom :global(.engines) {
+        top: auto;
+        bottom: calc(100% + 8px);
+        transform-origin: bottom center;
+    }
+
     .shell.settled {
         transition: padding-top calc(0.45s * var(--motion, 1)) cubic-bezier(0.3, 1, 0.5, 1);
     }
@@ -1565,6 +1718,50 @@
         padding-top: 8px;
         border-top: 1px solid var(--helium-elevated-10);
         font-size: 13px;
+    }
+
+    .wd-hours,
+    .wd-days {
+        padding-top: 8px;
+        border-top: 1px solid var(--helium-elevated-10);
+        font-size: 13px;
+    }
+
+    .wd-hours {
+        display: flex;
+        justify-content: space-between;
+        gap: 14px;
+    }
+
+    .wd-hours span {
+        display: grid;
+        justify-items: center;
+        gap: 4px;
+    }
+
+    .wd-days {
+        display: grid;
+        grid-template-columns: 1fr auto auto;
+        align-items: center;
+        gap: 5px 14px;
+    }
+
+    .wd-days span:last-child,
+    .wd-days span:nth-child(3n) {
+        text-align: right;
+    }
+
+    .wd-hours small,
+    .wd-days small {
+        color: var(--tertiary);
+        font-size: 12px;
+    }
+
+    .wd-hours :global(svg),
+    .wd-days :global(svg) {
+        width: 18px;
+        height: 18px;
+        color: var(--helium-elevated);
     }
 
     .weather-details dt {
@@ -1721,6 +1918,33 @@
         font-size: 12px;
     }
 
+    .engine-button {
+        position: absolute;
+        top: calc(50% - 14px);
+        left: 11px;
+        width: 28px;
+        height: 28px;
+        min-height: 0;
+        padding: 0 !important;
+        border: none;
+        border-radius: 9px;
+        background: none !important;
+        /* it lies over the icon: glass would blur it */
+        backdrop-filter: none !important;
+        cursor: pointer;
+        transition: background-color calc(0.2s * var(--motion, 1));
+    }
+
+    .engine-button:hover,
+    .engine-button[aria-expanded="true"] {
+        background: var(--helium-elevated-10) !important;
+    }
+
+    .engine-button:focus-visible {
+        outline: 2px solid var(--helium-elevated);
+        outline-offset: -2px;
+    }
+
     .search-icon {
         position: relative;
         display: grid;
@@ -1769,10 +1993,18 @@
         transition: opacity calc(0.3s * var(--motion, 1));
     }
 
-    .corner:hover,
-    .corner:focus-within,
-    .corner.open {
-        opacity: 1;
+    /* on a picture: clearer, on plates that take on the halo like the ones under the icons */
+    :global(:root[data-picture]) .corner:not(.idle) {
+        opacity: 0.8;
+    }
+
+    :global(:root[data-picture]) .corner :global(button) {
+        color: var(--primary);
+        background: color-mix(in srgb, var(--background) calc(var(--halo) * 100%), var(--helium-elevated-10));
+    }
+
+    .corner:not(.idle):is(:hover, :focus-within, .open) {
+        opacity: 1 !important;
     }
 
     .corner.idle,

@@ -1,7 +1,7 @@
 {
     "manifest_version": 3,
-    "name": "Shimmer Tab (auto-focus)",
-    "short_name": "Shimmer Tab (auto-focus)",
+    "name": "__MSG_name__",
+    "short_name": "__MSG_short_name__",
     "version": "1.4.1",
     "description": "__MSG_description__",
     "chrome_url_overrides": {
@@ -10,10 +10,7 @@
     "permissions": [
         "storage",
         "search",
-        "favicon",
-        "tabs",
-        "bookmarks",
-        "history"
+        "favicon"
     ],
     "host_permissions": [
         "https://svgl.app/*"
@@ -26,7 +23,10 @@
     },
     "optional_permissions": [
         "topSites",
-        "sessions"
+        "sessions",
+        "tabs",
+        "bookmarks",
+        "history"
     ],
     "optional_host_permissions": [
         "https://*/*",

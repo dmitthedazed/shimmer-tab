@@ -41,6 +41,14 @@
         depth?: number;
         /** inside a folder: take an item back out to the list above */
         onmoveout?: (item: Shortcut) => void;
+        /** leave folders out: they are tabs above this list (FolderTabs.svelte) */
+        hideFolders?: boolean;
+        /** no tiles, only the dialogs */
+        hidden?: boolean;
+        /** a new folder was added at this index; without it, its window opens */
+        onfolder?: (index: number) => void;
+        /** a tile is being dragged (null: no longer) */
+        ondragitem?: (index: number | null) => void;
     };
 
     let {
@@ -56,6 +64,10 @@
         onopen,
         depth = 0,
         onmoveout,
+        hideFolders = false,
+        hidden = false,
+        onfolder,
+        ondragitem,
     }: Props = $props();
 
     let editing: number | null = $state(null); // index, or -1 for a new one
@@ -88,7 +100,7 @@
             item,
             i,
             key: `${item.url || `folder:${item.title}`}#${items.slice(0, i).filter((x) => x.url === item.url).length}`,
-        })),
+        })).filter(({ item }) => !hideFolders || !isFolder(item)),
     );
 
     const host = (u: string) => {
@@ -109,6 +121,19 @@
         iconSiteShown = !!iconSite;
         iconError = "";
         queueMicrotask(() => (asFolder ? titleInput : urlInput)?.focus());
+    }
+
+    /** the dialog for the item at `i`, from outside */
+    export const edit = (i: number) => open(i);
+
+    export function addFolder() {
+        open(-1);
+        asFolder = true;
+        queueMicrotask(() => titleInput?.focus());
+    }
+
+    export function endDrag() {
+        dragFrom = dragOver = null;
     }
 
     function close() {
@@ -152,7 +177,8 @@
             if (editing >= 0) items[editing].title = name;
             else {
                 items.push({ title: name, url: "", items: [] });
-                inside = items.length - 1;
+                if (onfolder) onfolder(items.length - 1);
+                else inside = items.length - 1;
             }
             close();
             onchange?.();
@@ -229,8 +255,9 @@
     onblur={() => (altHeld = false)}
 />
 
+{#if !hidden}
 <nav bind:this={nav} class={["shortcuts", !titles && "compact", titles && fullNames && "full"]} aria-label={label}>
-    {#each keyed as { item, i, key } (key)}
+    {#each keyed as { item, i, key }, n (key)}
         <div
             class={["tile-wrap", dragFrom === i && "dragging", dragOver === i && dragFrom !== i && "over"]}
             animate:flip={{ duration: 200, easing: cubicOut }}
@@ -239,6 +266,7 @@
             draggable={!readonly}
             ondragstart={(e) => {
                 dragFrom = i;
+                ondragitem?.(i);
                 e.dataTransfer?.setData("text/uri-list", item.url);
                 if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
             }}
@@ -258,6 +286,7 @@
                 const out = panel && (e.clientX < panel.left || e.clientX > panel.right || e.clientY < panel.top || e.clientY > panel.bottom);
                 if (onmoveout && out && dragFrom !== null && !isFolder(items[dragFrom])) moveOut(dragFrom);
                 dragFrom = dragOver = null;
+                ondragitem?.(null);
             }}
         >
             {#if isFolder(item)}
@@ -289,8 +318,8 @@
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /><path d="M12 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /><path d="M19 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /></svg>
                 </button>
             {/if}
-            {#if numbers && altHeld && i < 9 && !isFolder(item)}
-                <span class="hint" aria-hidden="true" transition:pop>{i + 1}</span>
+            {#if numbers && altHeld && n < 9 && !isFolder(item)}
+                <span class="hint" aria-hidden="true" transition:pop>{n + 1}</span>
             {/if}
         </div>
     {/each}
@@ -308,6 +337,7 @@
         </div>
     {/if}
 </nav>
+{/if}
 
 {#if editing !== null}
     <div class="scrim" role="presentation" onclick={close} transition:pop={{ from: 1 }}></div>
@@ -381,7 +411,9 @@
             {/if}
             {#if iconError}
                 <p class="icon-note error" role="alert">{iconError}</p>
-            {:else if !iconRef.startsWith("site:")}
+            {:else if !iconSiteShown}
+                <!-- gone while the address is typed: were it to go when that is applied, on blur, the
+                     dialog would shift under a click on Save -->
                 <p class="icon-note">{t("icon_hint")}</p>
             {/if}
         {/if}
@@ -527,6 +559,10 @@
 
     :global(:root[data-picture]) .title {
         text-shadow: var(--text-halo);
+    }
+
+    :global(:root[data-picture]) .tile :global(.site-icon:not(.contained) img) {
+        filter: drop-shadow(0 0 2px var(--halo-ink));
     }
 
     /* the plate under "+" darkens with the halo, so the icon holds on a bright picture */

@@ -9,6 +9,7 @@
     import Slider from "../Slider.svelte";
     import Swatches from "../Swatches.svelte";
     import BackgroundPicker from "./BackgroundPicker.svelte";
+    import ThemePicker from "./ThemePicker.svelte";
     import BrandSettings from "../brand/BrandSettings.svelte";
     import { getBrowserMeta, resolveBrowserId } from "../brand/brands";
     import { brandState } from "../brand/customBrand.svelte";
@@ -32,7 +33,7 @@
     const speeds = SPEEDS.map((s) => ({ value: String(s), label: `${number.format(s)}×` }));
 
     // a few of Chromium's own theme seeds, for browsers without the policy
-    const themePresets = ["#3450d1", "#1a73e8", "#0b8043", "#c5221f", "#e8710a", "#9334e6"].map((c) => ({
+    const themePresets = ["#3450d1", "#1a73e8", "#0b8043", "#c5221f", "#e8710a", "#9334e6", "#808080"].map((c) => ({
         value: c,
         label: c,
         color: c,
@@ -47,6 +48,7 @@
 </script>
 
 <BackgroundPicker bind:settings {emphasize} {advanced} />
+<ThemePicker bind:settings {emphasize} />
 
 <Section title={t("appearance")}>
     <List>
@@ -99,6 +101,19 @@
                 onchange={emphasize}
             />
         </Row>
+        <Row name={t("height")}>
+            <Segmented
+                small
+                options={[
+                    { value: "top", label: t("top") },
+                    { value: "center", label: t("center") },
+                    { value: "bottom", label: t("bottom") },
+                ]}
+                bind:value={settings.valign}
+                label={t("height")}
+                onchange={emphasize}
+            />
+        </Row>
         <Toggle bind:checked={settings.quiet} onchange={emphasize} name={t("focus_mode")} desc={t("only_the_logo_and")} />
         {#if advanced}
             <div class="more" transition:grow>
@@ -110,7 +125,10 @@
             bind:checked={settings.browserTheme}
             request={() => grant("policy")}
             keep
-            onchange={emphasize}
+            onchange={(on) => {
+                if (on) settings.theme = ""; // one source of colors at a time
+                emphasize();
+            }}
             name={t("browser_colors")}
             desc={themeSource === "no-access"
                 ? t("allow_access_to_file")

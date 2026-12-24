@@ -30,8 +30,10 @@
         brisk?: boolean;
         /** frame cap of the sky */
         fps?: number;
+        /** full resolution (the Beauty effects mode) */
+        fine?: boolean;
     };
-    let { sky = "clear", hour, brisk = false, fps = 30 }: Props = $props();
+    let { sky = "clear", hour, brisk = false, fps = 30, fine = false }: Props = $props();
 
     const nowHour = () => {
         const d = new Date();
@@ -138,6 +140,9 @@
                 // only acts when a frame overruns its budget: weak GPUs get a softer sky
                 // instead of a stuttering one
                 adaptiveResolution: true,
+                // soft clouds: 0.4 of the window's resolution instead of the library's 0.55 looks
+                // the same and saves about a quarter of the work
+                ...(!fine && { resolutionScale: Math.min(devicePixelRatio, 1.5) * 0.4 }),
                 // know the gain before the canvas fades in. A cached shader can report
                 // ready from inside the constructor, before `instance` is assigned.
                 onReady: (ok) => {
@@ -185,6 +190,11 @@
         overflow: hidden;
         isolation: isolate;
         background: linear-gradient(hsl(234 40% 14%), hsl(230 47% 29%));
+    }
+
+    /* the Black theme keeps pixels off where there is no sky light */
+    :global(:root[data-black]) .sky {
+        background: #000;
     }
 
     canvas {

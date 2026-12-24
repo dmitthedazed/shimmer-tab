@@ -2,15 +2,15 @@ import {
     buildFaviconDataUrl,
     detectBrowserAsync,
     detectBrowserSync,
+    isSafeDataImage,
     resolveBrowserId,
     type BrowserId,
     type LogoStyle,
 } from "./brands";
+import { run } from "../db";
 import { t } from "../i18n";
 import { loadCached, type Settings } from "../storage.svelte";
 
-const DB = "shimmer-tab";
-const STORE = "kv";
 const KIND_CFG: Record<BrandImageKind, { idbKey: string; mirrorKey: string; mirrorLimit: number }> = {
     logo: { idbKey: "brand:logo", mirrorKey: "brand-logo-mirror", mirrorLimit: 512 * 1024 },
     favicon: { idbKey: "brand:favicon", mirrorKey: "brand-favicon-mirror", mirrorLimit: 200 * 1024 },
@@ -60,36 +60,11 @@ function writeLs(key: string, value: string | null) {
     } catch {}
 }
 
-// Keeps its own IndexedDB helper instead of editing wallpaper.svelte.ts to minimize upstream merge conflicts.
-function openDb(): Promise<IDBDatabase> {
-    return new Promise((resolve, reject) => {
-        const req = indexedDB.open(DB, 1);
-        req.onupgradeneeded = () => req.result.createObjectStore(STORE);
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-    });
-}
-
-async function idbRun<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-    const db = await openDb();
-    try {
-        return await new Promise<T>((resolve, reject) => {
-            const req = work(db.transaction(STORE, mode).objectStore(STORE));
-            req.onsuccess = () => resolve(req.result);
-            req.onerror = () => reject(req.error);
-        });
-    } finally {
-        db.close();
-    }
-}
-
 function saveMirror(kind: BrandImageKind, dataUrl: string | null) {
     const { mirrorKey, mirrorLimit } = KIND_CFG[kind];
     if (dataUrl && dataUrl.length <= mirrorLimit) writeLs(mirrorKey, dataUrl);
     else writeLs(mirrorKey, null);
 }
-
-const isSafeDataImage = (s: string | null): s is string => typeof s === "string" && s.startsWith("data:image/");
 
 const cachedSettings = loadCached();
 const initialDetected = detectBrowserSync();
@@ -191,8 +166,8 @@ export async function initBrand() {
     const startFaviconRev = revs.favicon;
 
     const loadIdb = Promise.all([
-        idbRun<string | undefined>("readonly", (s) => s.get(KIND_CFG.logo.idbKey)).catch(() => undefined),
-        idbRun<string | undefined>("readonly", (s) => s.get(KIND_CFG.favicon.idbKey)).catch(() => undefined),
+        run<string | undefined>("readonly", (s) => s.get(KIND_CFG.logo.idbKey)).catch(() => undefined),
+        run<string | undefined>("readonly", (s) => s.get(KIND_CFG.favicon.idbKey)).catch(() => undefined),
     ]).then(([logo, favicon]) => {
         if (revs.logo === startLogoRev) {
             const valid = isSafeDataImage(logo ?? null) ? logo! : null;
@@ -341,7 +316,7 @@ export async function setCustomImage(kind: BrandImageKind, file: File): Promise<
 
     const rev = ++revs[kind];
     try {
-        await idbRun("readwrite", (s) => s.put(dataUrl, KIND_CFG[kind].idbKey));
+        await run("readwrite", (s) => s.put(dataUrl, KIND_CFG[kind].idbKey));
     } catch {
         // Still apply in memory/mirror for this session if IndexedDB is unavailable
     }
@@ -358,13 +333,29 @@ export function removeCustomImage(kind: BrandImageKind): () => void {
     const rev = ++revs[kind];
     setImageState(kind, null);
     saveMirror(kind, null);
-    idbRun("readwrite", (s) => s.delete(KIND_CFG[kind].idbKey)).catch(() => {});
+    run("readwrite", (s) => s.delete(KIND_CFG[kind].idbKey)).catch(() => {});
 
     return () => {
         if (!prev || revs[kind] !== rev) return;
         revs[kind]++;
         setImageState(kind, prev);
         saveMirror(kind, prev);
-        idbRun("readwrite", (s) => s.put(prev, KIND_CFG[kind].idbKey)).catch(() => {});
+        run("readwrite", (s) => s.put(prev, KIND_CFG[kind].idbKey)).catch(() => {});
     };
+}
+
+/** the user's own logo and favicon, for backups */
+export const brandImages = () => ({ logo: brandState.customLogo, favicon: brandState.customFavicon });
+
+/** pictures from a backup: whatever isn't a picture is left out */
+export async function restoreBrandImages(raw: unknown) {
+    const images = (raw ?? {}) as Partial<Record<BrandImageKind, unknown>>;
+    for (const kind of ["logo", "favicon"] as const) {
+        const data = images[kind];
+        if (!isSafeDataImage(data) || data.length > MAX_INPUT_BYTES * 1.4) continue;
+        revs[kind]++;
+        await run("readwrite", (s) => s.put(data, KIND_CFG[kind].idbKey)).catch(() => {});
+        setImageState(kind, data);
+        saveMirror(kind, data);
+    }
 }

@@ -44,27 +44,15 @@ type NavigatorWithHints = Navigator & {
 let cachedBrave: boolean | null = null;
 let bravePromise: Promise<boolean> | null = null;
 
+// Helium says it is Google Chrome in both its brands and its user agent, and there is nothing
+// else to tell the two apart. This is a page for Helium first, so what reads as plain Chrome
+// or Chromium counts as Helium; Chrome's and Chromium's marks are picked by hand.
 function detectFromHintsAndUa(): BrowserId {
     if (typeof navigator === "undefined") return "helium";
     const nav = navigator as NavigatorWithHints;
-    const ua = nav.userAgent ?? "";
     const brands = nav.userAgentData?.brands?.map((b) => b.brand) ?? [];
-    const hasBrand = (target: string) => brands.some((b) => b === target);
-
-    if (cachedBrave === true) return "brave";
-
-    // 1. Client Hints brands (most specific first)
-    if (hasBrand("Microsoft Edge")) return "edge";
-    if (hasBrand("Brave")) return "brave";
-    if (hasBrand("Chromium") && !hasBrand("Google Chrome")) return "chromium";
-
-    // 2. Classic UA token fallbacks (specific before generic)
-    if (/Edg(?:A|iOS)?\//i.test(ua)) return "edge";
-    if (/Chromium\//i.test(ua)) return "chromium";
-
-    // 3. Generic Chrome (note: Helium, Arc, Comet, Dia, and masked Vivaldi spoof this)
-    if (hasBrand("Google Chrome") || /Chrome\//i.test(ua)) return "chrome";
-
+    if (cachedBrave || brands.includes("Brave")) return "brave";
+    if (brands.includes("Microsoft Edge") || /Edg(?:A|iOS)?\//.test(nav.userAgent ?? "")) return "edge";
     return "helium";
 }
 
@@ -104,8 +92,12 @@ export function resolveBrowserId(
     return BROWSER_MAP.has(setting) ? setting : detected;
 }
 
+/** a picture as a data URL and nothing else: it ends up in CSS url() and in link hrefs */
+export const isSafeDataImage = (s: unknown): s is string =>
+    typeof s === "string" && /^data:image\/[a-z0-9.+-]+(?:;[a-z0-9=._-]+)*,[^\s"'()\\<>]*$/i.test(s);
+
 export function encodeSvgDataUrl(svg: string): string {
-    return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+    return `data:image/svg+xml,${encodeURIComponent(svg).replace(/['()]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}`;
 }
 
 /**

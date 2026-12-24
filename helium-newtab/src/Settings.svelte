@@ -203,6 +203,11 @@
         backdrop-filter: none;
     }
 
+    /* Beauty is where the see-through look wins over the plain one */
+    :global(:root[data-fx="beauty"]) .panel.glass {
+        background: color-mix(in srgb, var(--background) 62%, transparent);
+    }
+
     /* title and the Simple/Advanced switch share one row */
     header {
         display: flex;

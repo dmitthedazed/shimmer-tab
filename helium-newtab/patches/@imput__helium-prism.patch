@@ -1,3 +1,51 @@
+diff --git a/dist/components/GradientShimmer.svelte b/dist/components/GradientShimmer.svelte
+index 28ccdd3b858897c2607210a1342ff8b7bba0a7db..3b303953f9ac09e227322e2a68560e289148ab9f 100644
+--- a/dist/components/GradientShimmer.svelte
++++ b/dist/components/GradientShimmer.svelte
+@@ -122,7 +122,7 @@
+         };
+ 
+         const startWaveSpeedUp = () => {
+-            if (reducedMotionQuery.matches) {
++            if (reducedMotionQuery.matches || !frameCap()) {
+                 return;
+             }
+ 
+@@ -152,9 +152,24 @@
+             });
+         };
+ 
++        // Shimmer Tab: its Effects setting caps the idle wave at globalThis.__shimmerFps
++        // frames a second; 0 holds it still. The intro and the speed-up play at up to 60.
++        const frameCap = () => {
++            const cap = (globalThis as { __shimmerFps?: number }).__shimmerFps ?? 60;
++            return introAnimation || speedUpAnimation ? 60 : cap;
++        };
++
+         const draw = (time: number) => {
+             animationFrame = null;
+-            drawFrame(time);
++            const cap = frameCap();
++            if (!cap) {
++                lastFrameTime = null;
++                return;
++            }
++            // a few ms of slack, so a cap that fits the display's rate doesn't skip a beat
++            if (lastFrameTime === null || time - lastFrameTime >= 1000 / cap - 4) {
++                drawFrame(time);
++            }
+             requestAnimation();
+         };
+ 
+@@ -193,6 +208,8 @@
+             resizeFrame = requestAnimationFrame((time) => {
+                 renderer.readColors();
+                 drawFrame(time);
++                // the cap may have just been lifted (data-fx on the root)
++                requestAnimation();
+             });
+         };
+ 
 diff --git a/dist/gradient-shimmer.js b/dist/gradient-shimmer.js
 index 61c55f5961d2a939fdb2d70a45e4f4999c701d95..99ac95881a33a451e05fe39e3735f701c01b166c 100644
 --- a/dist/gradient-shimmer.js

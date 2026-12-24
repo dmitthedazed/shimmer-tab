@@ -46,11 +46,17 @@ export type Settings = {
     browserTheme: boolean;
     /** seed for browser colors when no BrowserThemeColor policy is set (unmanaged browsers) */
     themeColor: string;
+    /** a ready palette (themes.ts), "" for the default colors */
+    theme: string;
     bangs: boolean;
     /** the search bar on the page; when off it shows up once you type */
     searchShown: boolean;
     /** take the focus from the address bar on a new tab (focus.ts) */
     focusSearch: boolean;
+    /** open tabs, bookmarks and history under the search bar (optional permissions, places.ts) */
+    places: boolean;
+    /** the user's own bangs, before the catalog's */
+    customBangs: CustomBang[];
     /** the logo above the search at all */
     logoShown: boolean;
     /** browser logo preset ("auto", a browser id, or "custom") */
@@ -73,6 +79,8 @@ export type Settings = {
     logo: "greeting" | "wordmark" | "clock" | "bigClock" | "mark";
     /** where the logo, search and shortcuts sit across the page */
     align: "left" | "center" | "right";
+    /** and how high on it */
+    valign: "top" | "center" | "bottom";
     /** focus mode: only the logo and the search bar */
     quiet: boolean;
     /** shortcuts and the top bar fade out after a few idle seconds */
@@ -100,6 +108,8 @@ export type Settings = {
     tintColor: string;
     iconStyle: "plain" | "contained";
     links: Shortcut[];
+    /** folders are tabs above the shortcuts, each with a page of its own */
+    folderTabs: boolean;
     topSites: boolean;
     /** tabs closed recently, from the sessions API (optional permission) */
     recentTabs: boolean;
@@ -123,9 +133,12 @@ export const defaults: Settings = {
     seconds: false,
     browserTheme: false,
     themeColor: "",
+    theme: "",
     bangs: true,
+    customBangs: [],
     searchShown: true,
-    focusSearch: true,
+    focusSearch: false,
+    places: false,
     logoShown: true,
     browserLogo: "auto",
     logoStyle: "mono",
@@ -144,6 +157,7 @@ export const defaults: Settings = {
     answers: true,
     logo: "greeting",
     align: "center",
+    valign: "center",
     quiet: false,
     idleFade: false,
     intro: true,
@@ -156,6 +170,7 @@ export const defaults: Settings = {
     iconTint: false,
     tintColor: "accent",
     iconStyle: "plain",
+    folderTabs: false,
     links: [
         { title: "GitHub", url: "https://github.com/" },
         { title: "YouTube", url: "https://www.youtube.com/" },
@@ -185,6 +200,34 @@ function cleanLinks(list: Shortcut[], depth = 0): Shortcut[] {
     });
 }
 
+export type CustomBang = { trigger: string; service: string; url: string };
+/** they sync with the settings, which have to stay under 8 KB */
+export const MAX_BANGS = 30;
+
+/** `!aw`, `AW` → `aw`; null when it can't be a trigger */
+export const cleanTrigger = (s: string) => /^!*([^\s!]{1,20})$/.exec(s.trim())?.[1].toLowerCase() ?? null;
+
+/** a search address with %s for the text */
+export function isSearchUrl(s: string) {
+    if (!s.includes("%s") || s.length > 300) return false;
+    try {
+        return /^https?:$/.test(new URL(s.replace("%s", "x")).protocol);
+    } catch {
+        return false;
+    }
+}
+
+function cleanBangs(list: unknown): CustomBang[] {
+    if (!Array.isArray(list)) return [];
+    const byTrigger = new Map<string, CustomBang>();
+    for (const b of list as Partial<CustomBang>[]) {
+        const trigger = typeof b?.trigger === "string" ? cleanTrigger(b.trigger) : null;
+        if (!trigger || typeof b.url !== "string" || !isSearchUrl(b.url)) continue;
+        byTrigger.set(trigger, { trigger, service: String(b.service || trigger).slice(0, 40), url: b.url });
+    }
+    return [...byTrigger.values()].slice(0, MAX_BANGS);
+}
+
 export function normalize(raw: Record<string, unknown> | null | undefined): Settings {
     const settings = { ...defaults, ...(raw ?? {}) } as Settings;
     // pre-1.1 had a plain shimmer on/off toggle
@@ -194,8 +237,10 @@ export function normalize(raw: Record<string, unknown> | null | undefined): Sett
     if (raw && !["greeting", "wordmark", "clock", "bigClock", "mark"].includes(raw.logo as string))
         settings.logo = Object.keys(raw).length ? (raw.logoText === false ? "mark" : "wordmark") : defaults.logo;
     delete (settings as { logoText?: boolean }).logoText;
-    // migrate legacy chromeLogo toggle into browserLogo
-    if (raw && raw.chromeLogo === true && typeof raw.browserLogo !== "string") settings.browserLogo = "chrome";
+    // before the logo choice there was only Helium's mark or a `chromeLogo` toggle: existing
+    // setups keep the one they had, "auto" is for new ones
+    if (raw && Object.keys(raw).length && typeof raw.browserLogo !== "string")
+        settings.browserLogo = raw.chromeLogo === true ? "chrome" : "helium";
     delete (settings as { chromeLogo?: boolean }).chromeLogo;
     if (
         settings.browserLogo !== "auto" &&
@@ -210,6 +255,11 @@ export function normalize(raw: Record<string, unknown> | null | undefined): Sett
     if (!["tab", "hour", "day", "never"].includes(settings.wallpaperEvery)) settings.wallpaperEvery = defaults.wallpaperEvery;
     if (![0.5, 0.75, 1, 1.5, 2].includes(settings.animSpeed)) settings.animSpeed = defaults.animSpeed;
     if (typeof settings.fullNames !== "boolean") settings.fullNames = defaults.fullNames;
+    for (const key of ["focusSearch", "places", "folderTabs"] as const)
+        if (typeof settings[key] !== "boolean") settings[key] = defaults[key];
+    if (!["top", "center", "bottom"].includes(settings.valign)) settings.valign = defaults.valign;
+    if (typeof settings.theme !== "string") settings.theme = defaults.theme;
+    settings.customBangs = cleanBangs(settings.customBangs);
     // imported backups go through here too: only links that open as pages
     settings.links = Array.isArray(settings.links) ? cleanLinks(settings.links) : [...defaults.links];
     return settings;

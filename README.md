@@ -20,13 +20,15 @@ or **[try it in the browser](https://dmitthedazed.github.io/shimmer-tab/)**
 
 ## Features
 
-- **Wallpapers.** Prism's animated shimmer, a starfield with cursor parallax, a live sky that follows your city's weather and time of day, or your own pictures and GIFs: change them each tab, hourly, daily or never, with a soft fade between them. Blur and dim the picture, or let the page take its colors from it.
-- **Search with bangs.** `!yt lofi`, `cats !w`, with autocomplete from Helium's own catalog. Start typing anywhere on the page.
-- **Shortcuts with sharp icons.** Vector logos for about 600 services, the site's own app icon for the rest, all optically the same size. Containers, one-colour tint, names on or off, drag to reorder.
-- **Widgets.** Most visited, recently closed, date and time, weather, and quick answers for math and unit conversions in the search bar.
+- **Wallpapers.** Prism's animated shimmer, a starfield with cursor parallax, a live sky that follows your city's weather and time of day, or your own pictures, GIFs and videos: change them each tab, hourly, daily or never, with a soft fade between them. Move and resize a picture so a phone wallpaper fits too, blur and dim it, or let the page take its colors from it.
+- **Search with bangs.** `!yt lofi`, `cats !w`, with autocomplete from Helium's own catalog. Start typing anywhere on the page. Add your own bangs, switch the engine from the search icon, and optionally find open tabs, bookmarks and history or start every new tab in the search bar.
+- **Shortcuts with sharp icons.** Vector logos for about 600 services, the site's own app icon for the rest, all optically the same size. Containers, one-colour tint, names on or off, drag to reorder. Upload, paste or drop your own icon, let long names take two lines, or turn folders into tabs above the shortcuts.
+- **Widgets.** Most visited, recently closed, date and time, weather with the next hours and days, and quick answers for math and unit conversions in the search bar.
 - **Greetings** for the time of day and a few holidays, from your local clock only.
 - **Focus mode** with just the logo and search.
-- **Layout** centered or along either edge.
+- **Layout** centered or along either edge, at the top, in the middle or at the bottom.
+- **Your browser's logo**: Helium, Brave, Chrome, Chromium, Edge or your own picture, with a matching tab icon.
+- **Themes.** Fourteen ready palettes, from Nord and Dracula to Catppuccin, plus plain White and a pure Black for OLED screens that the moving wallpapers follow.
 - **Browser colors** from Helium's theme, expanded into a full Material palette.
 - **Effects slider.** Speed, Balanced or Beauty. If a slow device struggles, Shimmer Tab switches to Speed on its own and tells you.
 - **Animation speed** from 0.5× to 2×: menus, the intro and the moving wallpapers follow it. Play intro shows the entrance again.
@@ -63,7 +65,7 @@ No account, no analytics, no server of its own. See the [privacy policy](PRIVACY
 
 Get it from the [Chrome Web Store](https://chromewebstore.google.com/detail/acgnlhjcipkagocfggidelbghodlddmm).
 
-Or without an extension: set <https://dmitthedazed.github.io/shimmer-tab/> as your home or new tab page. Settings stay in that browser. Browser colors, most visited and sites' own icons need the extension.
+Or without an extension: set <https://dmitthedazed.github.io/shimmer-tab/> as your home or new tab page. Settings stay in that browser. Browser colors, most visited, sites' own icons, suggestions and the search over tabs, bookmarks and history need the extension.
 
 > [!NOTE]
 > For **Browser colors**, also turn on **Allow access to file URLs** in the extension's details. Chromium doesn't give extensions the theme, so Shimmer Tab reads it from the policy files in `/etc/chromium/policies/`.
@@ -116,6 +118,10 @@ Every string is in [`helium-newtab/src/locales/en.json`](helium-newtab/src/local
 - [Helium Prism](https://github.com/imputnet/helium-prism) (GPL-3.0) for the UI components
 - Starfield after [ErrorZeros' Helium New Tab](https://github.com/ErrorZeros/Helium-New-Tab-by-ErrorZeros)
 - Bang resolver from [exsesx/helium-new-tab](https://github.com/exsesx/helium-new-tab) (MIT)
+- Browser logos, theme palettes and several ideas from [Glint Tab](https://github.com/white-wolf-err/glint-tab) by white-wolf-err (GPL-3.0)
+- Search over tabs, bookmarks and history by [youssbm](https://github.com/youssbm), with matching from [Float](https://github.com/youssbm/float) (MIT)
+- Height of the layout, black and white colors, the OLED theme and lighter moving wallpapers: ideas by [u/the_rs43](https://www.reddit.com/user/the_rs43/)
+- Video wallpapers, resizing pictures and readable text on bright ones: ideas by [u/error-zeros](https://www.reddit.com/user/error-zeros/)
 - Bang catalog by Kagi Search and imput (MIT)
 - Logos via [svgl](https://svgl.app), trademarks of their owners
 - Weather by [Open-Meteo](https://open-meteo.com), sky rendered with [Atmosphere](https://github.com/takustaqu/atmosphere) (MIT)

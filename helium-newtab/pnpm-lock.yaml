@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  '@imput/helium-prism': 0a12fb44aa823129b1cd5a6011e3818bf6d52da3f118918dd321b8ea9ab1757a
+  '@imput/helium-prism': 3c2d5ce0f66f78f95effa1e023253da7918ab5c74dc12570daa2bf7f6ae11bb4
   '@takustaqu/atmosphere': a4705ef27c0fb63858a15c5b91d854766caf30f73f6f5b92661d7c8cc3fbe30e
 
 importers:
@@ -17,7 +17,7 @@ importers:
         version: 5.3.0
       '@imput/helium-prism':
         specifier: ^0.2.0
-        version: 0.2.0(patch_hash=0a12fb44aa823129b1cd5a6011e3818bf6d52da3f118918dd321b8ea9ab1757a)(svelte@5.57.2)
+        version: 0.2.0(patch_hash=3c2d5ce0f66f78f95effa1e023253da7918ab5c74dc12570daa2bf7f6ae11bb4)(svelte@5.57.2)
       '@material/material-color-utilities':
         specifier: ^0.4.0
         version: 0.4.0
@@ -565,7 +565,7 @@ snapshots:
 
   '@fontsource-variable/instrument-sans@5.3.0': {}
 
-  '@imput/helium-prism@0.2.0(patch_hash=0a12fb44aa823129b1cd5a6011e3818bf6d52da3f118918dd321b8ea9ab1757a)(svelte@5.57.2)':
+  '@imput/helium-prism@0.2.0(patch_hash=3c2d5ce0f66f78f95effa1e023253da7918ab5c74dc12570daa2bf7f6ae11bb4)(svelte@5.57.2)':
     dependencies:
       ogl: 1.0.11
       svelte: 5.57.2

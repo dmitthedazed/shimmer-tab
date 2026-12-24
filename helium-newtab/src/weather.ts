@@ -15,6 +15,10 @@ export type Weather = {
     low?: number;
     rain?: number;
     unit: "C" | "F";
+    /** the next hours, three apart; `at` is the place's own clock */
+    hours?: { at: string; temp: number; code: number; day: boolean }[];
+    /** today and the days after it */
+    days?: { date: string; high: number; low: number; code: number }[];
 };
 
 const CACHE = "weather3";
@@ -53,6 +57,31 @@ const hourOf = (time: unknown) => {
     const m = typeof time === "string" ? /T(\d\d):(\d\d)/.exec(time) : null;
     return m ? Number(m[1]) + Number(m[2]) / 60 : undefined;
 };
+
+type Series = Record<string, unknown[] | undefined> | undefined;
+
+function hoursFrom(hourly: Series, now: unknown): Weather["hours"] {
+    const times = (hourly?.time ?? []) as string[];
+    // "2026-10-26T08" matches this hour's row
+    const from = typeof now === "string" ? times.findIndex((at) => at.startsWith(now.slice(0, 13))) : -1;
+    if (from < 0) return undefined;
+    return [1, 2, 3, 4, 5].flatMap((n) => {
+        const i = from + n * 3;
+        const temp = hourly!.temperature_2m?.[i];
+        return typeof temp === "number"
+            ? [{ at: times[i], temp: Math.round(temp), code: Number(hourly!.weather_code?.[i] ?? 0), day: hourly!.is_day?.[i] === 1 }]
+            : [];
+    });
+}
+
+function daysFrom(daily: Series): Weather["days"] {
+    return ((daily?.time ?? []) as string[]).flatMap((date, i) => {
+        const [high, low] = [daily!.temperature_2m_max?.[i], daily!.temperature_2m_min?.[i]];
+        return typeof high === "number" && typeof low === "number"
+            ? [{ date, high: Math.round(high), low: Math.round(low), code: Number(daily!.weather_code?.[i] ?? 0) }]
+            : [];
+    });
+}
 
 /** Last fetched weather for these settings, even if stale; for the first frame. */
 export function peekWeather(city: string, fahrenheit: boolean): Weather | null {
@@ -93,9 +122,10 @@ export async function getWeather(city: string, fahrenheit: boolean): Promise<Wea
         );
         url.searchParams.set(
             "daily",
-            "temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+            "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
         );
-        url.searchParams.set("forecast_days", "1");
+        url.searchParams.set("hourly", "temperature_2m,weather_code,is_day");
+        url.searchParams.set("forecast_days", "5");
         url.searchParams.set("timezone", "auto");
         if (fahrenheit) {
             url.searchParams.set("temperature_unit", "fahrenheit");
@@ -118,6 +148,8 @@ export async function getWeather(city: string, fahrenheit: boolean): Promise<Wea
             low: round(daily?.temperature_2m_min?.[0]),
             rain: round(daily?.precipitation_probability_max?.[0]),
             unit: fahrenheit ? "F" : "C",
+            hours: hoursFrom(data.hourly, current.time),
+            days: daysFrom(daily),
         };
         try {
             localStorage.setItem(CACHE, JSON.stringify({ key, at: Date.now(), weather }));

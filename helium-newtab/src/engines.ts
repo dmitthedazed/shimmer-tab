@@ -45,6 +45,12 @@ export function searchUrl(engine: string, custom: string, text: string): string 
     }
 }
 
+/** the engine's site, for its icon; null for the browser's own engine */
+export function engineOrigin(engine: string, custom = ""): string | null {
+    const url = searchUrl(engine, custom, "x");
+    return url && new URL(url).origin;
+}
+
 /** where suggestions come from for this engine, if anywhere */
 export const suggestEndpoint = (engine: string) => ENGINES[engine]?.suggest ?? null;
 

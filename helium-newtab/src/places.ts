@@ -14,6 +14,7 @@ export type Place = {
 
 const MAX = 7;
 
+/** the optional permissions are granted: without them these APIs are missing */
 export const hasPlaces = () => typeof chrome !== "undefined" && !!chrome.tabs && !!chrome.history && !!chrome.bookmarks;
 
 export const shortUrl = (url: string) => url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");

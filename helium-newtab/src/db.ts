@@ -1,5 +1,6 @@
 // One IndexedDB database for everything too big for chrome.storage: the wallpapers
-// (wallpaper.svelte.ts, keys `wp:`) and uploaded shortcut icons (customIcons.ts, keys `ic:`).
+// (wallpaper.svelte.ts, keys `wp:`), uploaded shortcut icons (customIcons.ts, keys `ic:`)
+// and the user's own logo and tab icon (brand/customBrand.svelte.ts, keys `brand:`).
 const DB = "shimmer-tab";
 const STORE = "kv";
 

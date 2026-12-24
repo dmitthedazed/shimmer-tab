@@ -4,10 +4,11 @@
 // the same way Chromium does (tonal spot). The palette library is loaded only to expand a
 // new seed; both schemes are kept in localStorage, so tabs paint them synchronously.
 import { isDark } from "./scheme.svelte";
+import type { Theme } from "./themes";
 
 const POLICY_DIRS = ["/etc/chromium/policies/managed/", "/etc/chromium/policies/recommended/"];
 const CACHE = "browser-theme-seed";
-const PALETTE = "browser-theme-palette";
+const PALETTE = "browser-theme-palette-4"; // -4: gray seeds stay gray
 const dark = window.matchMedia("(prefers-color-scheme: dark)");
 let lastSeed = "";
 
@@ -34,14 +35,25 @@ const map = {
 type Palette = { seed: string; light: Record<string, string>; dark: Record<string, string> };
 let palette: Palette | null = null;
 
+// Tonal spot gives every seed the same colorfulness, so white, black and grays came out blue:
+// a seed with no color of its own gets the scheme that has none either.
+const GRAY = 6; // chroma
+const GRAY_NIGHT = { "--bg-gradient-start": "#131313", "--bg-gradient-end": "#3a3a3a", "--stars-top": "#0e0e0e", "--stars-bottom": "#2a2a2a", "--star-color": "#ffffff" };
+const GRAY_DAY = { "--bg-gradient-start": "#fafafa", "--bg-gradient-end": "#cfcfcf", "--stars-top": "#fafafa", "--stars-bottom": "#dadada", "--star-color": "#1f1f1f" };
+
 async function expand(seed: string) {
-    const { Hct, MaterialDynamicColors: C, SchemeTonalSpot, argbFromHex, hexFromArgb } =
+    const { Hct, MaterialDynamicColors: C, SchemeMonochrome, SchemeTonalSpot, argbFromHex, hexFromArgb } =
         await import("@material/material-color-utilities");
     const colors = (night: boolean) => {
-        const scheme = new SchemeTonalSpot(Hct.fromInt(argbFromHex(seed)), night, 0);
-        return Object.fromEntries(
+        const hct = Hct.fromInt(argbFromHex(seed));
+        const gray = hct.chroma < GRAY;
+        const scheme = new (gray ? SchemeMonochrome : SchemeTonalSpot)(hct, night, 0);
+        const all = Object.fromEntries(
             Object.entries(map).map(([prop, role]) => [prop, hexFromArgb(C[role].getArgb(scheme))]),
         );
+        // its containers are near white at night and near black by day, for contrast: as a
+        // background they would swallow the text
+        return gray ? { ...all, ...(night ? GRAY_NIGHT : GRAY_DAY) } : all;
     };
     palette = { seed, light: colors(false), dark: colors(true) };
     try {
@@ -226,6 +238,21 @@ export async function setPictureAccent(seed: string | null): Promise<boolean> {
         } catch {}
     } else return false;
     return lastSeed ? apply(lastSeed) : false;
+}
+
+/** One of the ready palettes (themes.ts); true if the page colors changed. */
+export function applyTheme(theme: Theme): boolean {
+    const key = `theme:${theme.name}`;
+    if (key === applied) return false;
+    const root = document.documentElement.style;
+    for (const prop of Object.keys(map)) {
+        if (theme.colors[prop]) root.setProperty(prop, theme.colors[prop]);
+        else root.removeProperty(prop);
+    }
+    applied = key;
+    lastSeed = "";
+    fromPicture = false;
+    return true;
 }
 
 /** Re-applies the current browser palette after a light/dark change; true if it changed. */

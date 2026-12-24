@@ -85,10 +85,10 @@
     });
 </script>
 
-<div class={["stars", preview && "preview", playing && "arrive"]} style:--star-size={starSize} aria-hidden="true"></div>
+<div class={["stars", preview && "preview", still && "still", playing && "arrive"]} style:--star-size={starSize} aria-hidden="true"></div>
 {#if !preview}
     <!-- a sparse, brighter layer "closer" to you: moves more with the cursor (parallax) -->
-    <div class={["near", playing && "arrive-near"]} aria-hidden="true"></div>
+    <div class={["near", still && "still", playing && "arrive-near"]} aria-hidden="true"></div>
 {/if}
 {#if playing}
     <canvas bind:this={warp} class="warp" aria-hidden="true"></canvas>
@@ -123,7 +123,8 @@
             radial-gradient(calc(1.5px * var(--k)) calc(1.5px * var(--k)) at 280px 60px, var(--star), transparent),
             radial-gradient(calc(1px * var(--k)) calc(1px * var(--k)) at 310px 180px, var(--star), transparent);
         background-size: 350px 350px;
-        animation: drift calc(20s * var(--motion, 1)) linear infinite;
+        /* 30 steps a second: they drift under a pixel each, and between them nothing is drawn */
+        animation: drift calc(20s * var(--motion, 1)) steps(600) infinite;
     }
 
     /* settings tile: a still frame */
@@ -131,8 +132,15 @@
         position: absolute;
     }
 
-    .stars.preview::before {
-        animation: none;
+    .stars.preview::before,
+    .still::before {
+        animation: none !important;
+    }
+
+    /* Beauty: every frame the display has */
+    :global(:root[data-fx="beauty"]) .stars::before,
+    :global(:root[data-fx="beauty"]) .near::before {
+        animation-timing-function: linear;
     }
 
     /* parallax: the far field drifts a little against the cursor, the near one more */
@@ -167,7 +175,7 @@
             radial-gradient(3px 3px at 230px 470px, var(--star), transparent),
             radial-gradient(2px 2px at 520px 40px, var(--star), transparent);
         background-size: 600px 560px;
-        animation: drift-near calc(34s * var(--motion, 1)) linear infinite;
+        animation: drift-near calc(34s * var(--motion, 1)) steps(1020) infinite;
     }
 
     @keyframes drift-near {
