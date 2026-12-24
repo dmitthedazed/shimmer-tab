@@ -1,8 +1,8 @@
-// The browser's own pages (chrome://, helium://, about:) can't be reached by a plain link
+// The browser's own pages (chrome://, helium://, brave://, about:, etc.) can't be reached by a plain link
 // from this page, so those go through chrome.tabs; everything else is a normal navigation.
-const INTERNAL = ["chrome:", "helium:", "about:"];
+export const INTERNAL_SCHEMES = ["chrome:", "helium:", "brave:", "edge:", "about:"];
 
-export const isInternal = (url: string) => INTERNAL.some((p) => url.startsWith(p));
+export const isInternal = (url: string) => INTERNAL_SCHEMES.some((p) => url.startsWith(p));
 
 /** Opens `url` here, or in a new background tab; false when the browser can handle it itself. */
 export function openInternal(url: string, newTab = false) {

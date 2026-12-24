@@ -7,7 +7,6 @@
     import {
         Button,
         GradientShimmer,
-        HeliumLogo,
         Input,
         IconSearch,
         Tooltip,
@@ -17,7 +16,8 @@
     import { hasBang, resolveBang, resolveBangAsync, suggestBangs } from "./bangs.svelte";
     import { answer } from "./calc";
     import { openInternal } from "./open";
-    import ChromeLogo, { brand } from "./ChromeLogo.svelte";
+    import BrowserLogo from "./brand/BrowserLogo.svelte";
+    import { applyFavicon, brandState, initBrand, syncBrandState } from "./brand/customBrand.svelte";
     import Stars from "./Stars.svelte";
     import WeatherBg, { skyFor, type Sky } from "./WeatherBg.svelte";
     import ImageBg from "./ImageBg.svelte";
@@ -330,6 +330,7 @@
     }
 
     onMount(() => {
+        void initBrand();
         load().then((s) => {
             settings = s;
             ready = true;
@@ -437,9 +438,10 @@
     const date = $derived(
         now.toLocaleDateString([], { weekday: "short", day: "numeric", month: "long" }),
     );
-    // tiles for the browser's own pages follow the logo
+    // active browser/custom logo and tab favicon follow settings and detected browser
     $effect(() => {
-        brand.chrome = settings.chromeLogo;
+        syncBrandState(settings);
+        applyFavicon(settings);
     });
 
     // the logo can be the clock; then the bar on top doesn't repeat what it shows
@@ -835,12 +837,14 @@
 {/if}
 
 
-{#snippet Mark({ height, text = false }: { height: string; text?: boolean })}
-    {#if settings.chromeLogo}
-        <ChromeLogo {height} {text} />
-    {:else}
-        <HeliumLogo {height} {text} />
-    {/if}
+{#snippet Mark({ height, text = false }: { height: number; text?: boolean })}
+    <BrowserLogo
+        id={brandState.id}
+        style={brandState.style}
+        {height}
+        {text}
+        customSrc={brandState.customLogo}
+    />
 {/snippet}
 
 {#snippet dateLine()}
@@ -864,14 +868,14 @@
             <div class="logo-variant" transition:pop>
                 {#if settings.logo === "greeting"}
                     <div class="greeting">
-                        {@render Mark({ height: "40px" })}
+                        {@render Mark({ height: 40 })}
                         <p dir="auto">{greeting}</p>
                     </div>
                 {:else if settings.logo === "wordmark"}
-                    {@render Mark({ height: "44px", text: true })}
+                    {@render Mark({ height: 44, text: true })}
                 {:else if settings.logo === "clock"}
                     <div class="greeting">
-                        {@render Mark({ height: "40px" })}
+                        {@render Mark({ height: 40 })}
                         <div class="logo-clock">
                             <p class="logo-time">{time}</p>
                             <span class="date-line">{@render dateLine()}</span>
@@ -883,7 +887,7 @@
                         <span class="big-time">{time}</span>
                     </div>
                 {:else}
-                    {@render Mark({ height: "56px" })}
+                    {@render Mark({ height: 56 })}
                 {/if}
             </div>
         {/key}
