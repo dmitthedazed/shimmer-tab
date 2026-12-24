@@ -125,7 +125,7 @@ export const defaults: Settings = {
     themeColor: "",
     bangs: true,
     searchShown: true,
-    focusSearch: false,
+    focusSearch: true,
     logoShown: true,
     browserLogo: "auto",
     logoStyle: "mono",

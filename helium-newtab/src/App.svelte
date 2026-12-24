@@ -19,6 +19,7 @@
     import BrowserLogo from "./brand/BrowserLogo.svelte";
     import { applyFavicon, brandState, initBrand, syncBrandState } from "./brand/customBrand.svelte";
     import { focusRequested } from "./focus";
+    import { findPlaces, forget, goTo, hasPlaces, shortUrl, type Place } from "./places";
     import Stars from "./Stars.svelte";
     import WeatherBg, { skyFor, type Sky } from "./WeatherBg.svelte";
     import ImageBg from "./ImageBg.svelte";
@@ -39,6 +40,7 @@
         load,
         normalizeUrl,
         save,
+        favicon,
         type Settings as SettingsData,
         type Shortcut,
     } from "./storage.svelte";
@@ -547,13 +549,12 @@
     // Engine suggestions: asked for only when switched on, a moment after typing stops
     let suggested: string[] = $state([]);
     let sugIndex = $state(-1);
-    let sugDismissed = $state("");
+    let sugDismissed: string | null = $state(null);
     $effect(() => {
         const text = query.trim();
         const engine = settings.engine;
         if (!settings.suggestions || !suggestEndpoint(engine) || !text || keyword || bangPrefix !== null) {
             suggested = [];
-            sugIndex = -1;
             return;
         }
         // the previous list stays up while typing; it is swapped when the new one arrives
@@ -562,7 +563,6 @@
             suggestions(engine, text, ctl.signal).then(
                 (list) => {
                     suggested = list.filter((s) => s !== text);
-                    sugIndex = -1;
                 },
                 () => {},
             );
@@ -572,20 +572,49 @@
             ctl.abort();
         };
     });
-    const shownSuggestions = $derived(sugDismissed === query || !searchFocused ? [] : suggested);
+    // Open tabs, bookmarks and history, listed above the engine's suggestions. With nothing
+    // typed, the open tabs, the last used first.
+    let places: Place[] = $state([]);
+    $effect(() => {
+        const text = query.trim();
+        sugIndex = -1;
+        if (!hasPlaces() || !searchFocused || keyword || bangPrefix !== null || bang || result) {
+            places = [];
+            return;
+        }
+        let stale = false;
+        findPlaces(text).then((found) => {
+            if (stale) return;
+            places = found.places;
+            sugIndex = found.pick ? 0 : -1;
+        });
+        return () => (stale = true);
+    });
+
+    type ListRow = { place: Place; text?: never } | { text: string; place?: never };
+    const rows: ListRow[] = $derived(
+        sugDismissed === query || !searchFocused || settingsOpen || bangSuggestions.length
+            ? []
+            : [...places.map((place) => ({ place })), ...suggested.map((text) => ({ text }))],
+    );
+
+    function pickRow(row: ListRow) {
+        if (row.place) return void goTo(row.place);
+        query = row.text;
+        run();
+    }
 
     function onSearchKey(e: KeyboardEvent) {
-        if (!bangSuggestions.length && shownSuggestions.length) {
-            const n = shownSuggestions.length;
+        if (!bangSuggestions.length && rows.length) {
+            const n = rows.length;
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
-                sugIndex = e.key === "ArrowDown" ? (sugIndex + 1) % n : (sugIndex + n) % n;
+                sugIndex = e.key === "ArrowDown" ? (sugIndex + 1) % n : sugIndex <= 0 ? n - 1 : sugIndex - 1;
                 return;
             }
-            if (e.key === "Enter" && sugIndex >= 0) {
+            if (e.key === "Enter" && !e.isComposing && rows[sugIndex]) {
                 e.preventDefault();
-                query = shownSuggestions[sugIndex];
-                run();
+                pickRow(rows[sugIndex]);
                 return;
             }
             if (e.key === "Escape") {
@@ -904,7 +933,7 @@
     </div>
     {/if}
 
-    <form class={["search", searchTucked && "tucked"]} onsubmit={search} onfocusin={() => (searchFocused = true)} onfocusout={() => (searchFocused = false)}>
+    <form class={["search", searchTucked && "tucked"]} onsubmit={search} onfocusin={() => { forget(); searchFocused = true; }} onfocusout={() => (searchFocused = false)}>
         <!-- like Helium's omnibox keyword mode (and exsesx/helium-new-tab):
              service icon and name, then a divider before the query -->
         <Input
@@ -971,22 +1000,28 @@
             </ul>
         {/if}
 
-        {#if shownSuggestions.length}
-            <ul class="bang-list" role="listbox" aria-label={t("suggestions")} transition:pop={{ from: 0.96, duration: 150 }}>
-                {#each shownSuggestions as item, i (item)}
+        {#if rows.length}
+            <ul class="bang-list places" role="listbox" aria-label={t("places")} transition:pop={{ from: 0.96, duration: 150 }}>
+                {#each rows as row, i (row.place ? `${row.place.kind} ${row.place.tabId ?? row.place.url}` : `search ${row.text}`)}
                     <li role="option" aria-selected={i === sugIndex}>
                         <button
                             type="button"
                             class={["bang-item", i === sugIndex && "active"]}
-                            onpointerenter={() => (sugIndex = i)}
+                            onpointermove={() => (sugIndex = i)}
                             onpointerdown={(e) => e.preventDefault()}
-                            onclick={() => {
-                                query = item;
-                                run();
-                            }}
+                            onclick={() => pickRow(row)}
                         >
-                            <span class="bang-icon"><IconSearch /></span>
-                            <span class="bang-service">{item}</span>
+                            {#if row.place}
+                                <span class="bang-icon"><img src={favicon(row.place.url, 18)} alt="" width="18" height="18" /></span>
+                                <span class="place-title">{row.place.title}</span>
+                                <span class="place-url">{shortUrl(row.place.url)}</span>
+                                <span class="place-kind">
+                                    {row.place.kind === "tab" ? t("place_tab") : row.place.kind === "bookmark" ? t("place_bookmark") : t("history")}
+                                </span>
+                            {:else}
+                                <span class="bang-icon"><IconSearch /></span>
+                                <span class="bang-service">{row.text}</span>
+                            {/if}
                         </button>
                     </li>
                 {/each}
@@ -1607,6 +1642,32 @@
         overflow: hidden;
         white-space: nowrap;
         text-overflow: ellipsis;
+    }
+
+    .places {
+        max-height: min(420px, 50vh);
+        overflow-y: auto;
+        text-align: left;
+    }
+
+    .place-title,
+    .place-url {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        min-width: 0;
+    }
+
+    .place-url {
+        flex: 1 1 0;
+        color: var(--tertiary);
+        font-size: 12px;
+    }
+
+    .place-kind {
+        flex-shrink: 0;
+        color: var(--tertiary);
+        font-size: 12px;
     }
 
     .search-icon {
