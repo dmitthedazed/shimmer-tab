@@ -462,12 +462,18 @@
     let keyword: string | null = $state(null);
     let searchInput: HTMLInputElement | undefined = $state();
 
+    // Arrowing through the list writes the row into the bar, as Google does. What was typed is
+    // held here meanwhile, so the list stays put and Esc or arrowing back brings it back.
+    // Typing on makes the bar's text the query.
+    let typed: string | null = $state(null);
+    const asked = $derived(typed ?? query);
+
     const bang = $derived(
-        !settings.bangs ? null : keyword ? resolveBang(`!${keyword} ${query}`) : resolveBang(query),
+        !settings.bangs ? null : keyword ? resolveBang(`!${keyword} ${asked}`) : resolveBang(asked),
     );
 
     $effect(() => {
-        if (!settings.bangs || keyword) return;
+        if (!settings.bangs || keyword || typed !== null) return;
         const m = query.match(/(?:^|\s)!(\S+)\s/);
         if (!m || !resolveBang(`!${m[1]}`)) return;
         keyword = m[1];
@@ -503,7 +509,7 @@
     }
 
     // a bang always wins over an answer; Enter copies the answer instead of searching
-    const result = $derived(settings.answers && !keyword && !hasBang(query) ? answer(query) : null);
+    const result = $derived(settings.answers && !keyword && !hasBang(asked) ? answer(asked) : null);
     let copied = $state("");
 
     // Type-to-search: a printable key pressed anywhere outside a text field moves focus
@@ -531,10 +537,10 @@
     let bangIndex = $state(0);
     let bangDismissed = $state("");
     const bangPrefix = $derived(
-        settings.bangs && !keyword ? (query.match(/(?:^|\s)!(\S*)$/)?.[1] ?? null) : null,
+        settings.bangs && !keyword ? (asked.match(/(?:^|\s)!(\S*)$/)?.[1] ?? null) : null,
     );
     const bangSuggestions = $derived(
-        bangPrefix !== null && bangDismissed !== query ? suggestBangs(bangPrefix) : [],
+        bangPrefix !== null && bangDismissed !== asked ? suggestBangs(bangPrefix) : [],
     );
     $effect(() => {
         void bangPrefix;
@@ -551,7 +557,7 @@
     let sugIndex = $state(-1);
     let sugDismissed: string | null = $state(null);
     $effect(() => {
-        const text = query.trim();
+        const text = asked.trim();
         const engine = settings.engine;
         if (!settings.suggestions || !suggestEndpoint(engine) || !text || keyword || bangPrefix !== null) {
             suggested = [];
@@ -562,7 +568,7 @@
         const timer = setTimeout(() => {
             suggestions(engine, text, ctl.signal).then(
                 (list) => {
-                    suggested = list.filter((s) => s !== text);
+                    if (typed === null) suggested = list.filter((s) => s !== text);
                 },
                 () => {},
             );
@@ -576,7 +582,7 @@
     // typed, the open tabs, the last used first.
     let places: Place[] = $state([]);
     $effect(() => {
-        const text = query.trim();
+        const text = asked.trim();
         sugIndex = -1;
         if (!hasPlaces() || !searchFocused || keyword || bangPrefix !== null || bang || result) {
             places = [];
@@ -584,7 +590,7 @@
         }
         let stale = false;
         findPlaces(text).then((found) => {
-            if (stale) return;
+            if (stale || typed !== null) return;
             places = found.places;
             sugIndex = found.pick ? 0 : -1;
         });
@@ -595,7 +601,7 @@
     // a short list, as in Google's box; with suggestions on, some rows are kept for them
     const MAX_ROWS = 8;
     const rows: ListRow[] = $derived(
-        sugDismissed === query || !searchFocused || settingsOpen || bangSuggestions.length
+        sugDismissed === asked || !searchFocused || settingsOpen || bangSuggestions.length
             ? []
             : [
                   ...places.slice(0, suggested.length ? 5 : MAX_ROWS).map((place) => ({ place })),
@@ -621,8 +627,18 @@
 
     function pickRow(row: ListRow) {
         if (row.place) return void goTo(row.place);
+        typed = null;
         query = row.text;
         run();
+    }
+
+    /** moves the highlight to a row, or with -1 back to what was typed */
+    function highlight(i: number) {
+        const original = typed ?? query;
+        const row = rows[i];
+        sugIndex = i;
+        typed = row ? original : null;
+        query = !row ? original : row.place ? shortUrl(row.place.url) : row.text;
     }
 
     function onSearchKey(e: KeyboardEvent) {
@@ -630,6 +646,7 @@
         // anything else is taken as typed, past the list
         if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.isComposing) {
             e.preventDefault();
+            typed = null;
             const bare = keyword ? null : query.trim().match(/^([\p{L}\p{N}-]+)(\/\S*)?$/u);
             if (bare) location.href = `https://www.${bare[1]}.com${bare[2] ?? ""}`;
             else run();
@@ -639,7 +656,8 @@
             const n = rows.length;
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
-                sugIndex = e.key === "ArrowDown" ? (sugIndex + 1) % n : sugIndex <= 0 ? n - 1 : sugIndex - 1;
+                if (e.key === "ArrowDown") highlight(sugIndex >= n - 1 ? -1 : sugIndex + 1);
+                else highlight(sugIndex < 0 ? n - 1 : sugIndex - 1);
                 tick().then(() => document.querySelector(".places .active")?.scrollIntoView({ block: "nearest" }));
                 return;
             }
@@ -650,7 +668,8 @@
             }
             if (e.key === "Escape") {
                 e.preventDefault();
-                sugDismissed = query;
+                if (typed !== null) highlight(-1);
+                else sugDismissed = query;
                 return;
             }
         }
@@ -964,13 +983,14 @@
     </div>
     {/if}
 
-    <form class={["search", searchTucked && "tucked"]} onsubmit={search} onfocusin={() => { forget(); searchFocused = true; }} onfocusout={() => (searchFocused = false)}>
+    <form class={["search", searchTucked && "tucked"]} onsubmit={search} onfocusin={() => { forget(); searchFocused = true; }} onfocusout={() => { searchFocused = false; typed = null; }}>
         <!-- like Helium's omnibox keyword mode (and exsesx/helium-new-tab):
              service icon and name, then a divider before the query -->
         <Input
             bind:value={query}
             bind:input={searchInput}
             onkeydown={onSearchKey}
+            oninput={() => (typed = null)}
             width="100%"
             type="search"
             aria-label={t("search")}
