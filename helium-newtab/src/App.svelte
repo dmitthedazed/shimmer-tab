@@ -605,6 +605,15 @@
     }
 
     function onSearchKey(e: KeyboardEvent) {
+        // Ctrl+Enter as in the address bar: one bare word (a path may follow) gets www. and .com,
+        // anything else is taken as typed, past the list
+        if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.isComposing) {
+            e.preventDefault();
+            const bare = keyword ? null : query.trim().match(/^([\p{L}\p{N}-]+)(\/\S*)?$/u);
+            if (bare) location.href = `https://www.${bare[1]}.com${bare[2] ?? ""}`;
+            else run();
+            return;
+        }
         if (!bangSuggestions.length && rows.length) {
             const n = rows.length;
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
