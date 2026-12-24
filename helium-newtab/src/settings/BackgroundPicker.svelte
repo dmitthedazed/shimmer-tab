@@ -1,14 +1,26 @@
 <script lang="ts">
     import { IconCheck } from "@imput/helium-prism";
     import { t } from "../i18n";
-    import { pop } from "../motion";
-    import { adjust, wallpaper, loadWallpaper, addWallpaper } from "../wallpaper.svelte";
+    import { grow, pop } from "../motion";
+    import { loadWallpaper, wallpaper } from "../wallpaper.svelte";
     import type { Settings } from "../storage.svelte";
+    import type { WeatherProblem } from "../weather";
     import Stars from "../Stars.svelte";
+    import AddPicture from "./AddPicture.svelte";
+    import CityRow from "./CityRow.svelte";
+    import List from "./List.svelte";
+    import NavRow from "./NavRow.svelte";
     import Section from "./Section.svelte";
-    import WallpaperManager from "./WallpaperManager.svelte";
+    import { arrows } from "./radios";
 
-    let { settings = $bindable(), emphasize, advanced }: { settings: Settings; emphasize: () => void; advanced: boolean } = $props();
+    type Props = {
+        settings: Settings;
+        emphasize: () => void;
+        weatherIssue?: WeatherProblem;
+        /** opens the pictures' page */
+        onpictures: () => void;
+    };
+    let { settings = $bindable(), emphasize, weatherIssue = null, onpictures }: Props = $props();
 
     const backgrounds: { value: Settings["background"]; label: string }[] = [
         { value: "shimmer", label: t("shimmer") },
@@ -21,30 +33,7 @@
 
     // custom pictures: choosing the tile without one opens the file picker first
     loadWallpaper();
-    let pictureInput: HTMLInputElement | undefined = $state();
-    let pictureNote = $state("");
-
-    async function pickPicture(files: FileList | null) {
-        pictureNote = "";
-        for (const file of files ?? []) {
-            pictureNote = (await addWallpaper(file)) ?? "";
-            if (pictureNote) break;
-            settings.background = "image";
-            emphasize();
-        }
-        // a phone's picture in a wide window shows only a strip: let them choose which
-        if (files?.length === 1 && !pictureNote && (await visibleShare()) < 0.5) adjust.open = true;
-        if (pictureInput) pictureInput.value = "";
-    }
-
-    /** how much of the picture fits in when it covers the window */
-    async function visibleShare() {
-        const img = new Image();
-        img.src = wallpaper.url ?? "";
-        await img.decode().catch(() => {});
-        const k = img.naturalWidth / img.naturalHeight / (innerWidth / innerHeight);
-        return k ? Math.min(k, 1 / k) : 1;
-    }
+    let pictures: AddPicture | undefined = $state();
 
     // previews render the real background at window size and scale it down
     let winW = $state(window.innerWidth);
@@ -56,15 +45,16 @@
 <svelte:window bind:innerWidth={winW} bind:innerHeight={winH} />
 
 <Section title={t("background")}>
-    <div class="backgrounds" role="radiogroup" aria-label={t("background")}>
+    <div class="backgrounds" role="radiogroup" tabindex="-1" aria-label={t("background")} onkeydown={arrows(winW > 394 ? 6 : 3)}>
         {#each backgrounds as option, i (option.value)}
             <button
                 type="button"
                 role="radio"
                 aria-checked={settings.background === option.value}
+                tabindex={settings.background === option.value ? 0 : -1}
                 class={["bg-option", settings.background === option.value && "active"]}
                 onclick={() => {
-                    if (option.value === "image" && !wallpaper.url) return pictureInput?.click();
+                    if (option.value === "image" && !wallpaper.url) return pictures?.open();
                     settings.background = option.value;
                     emphasize();
                 }}
@@ -87,9 +77,13 @@
                         {/if}
                         {#if option.value === "image"}
                             <span
-                                class="still picture"
+                                class={["still picture", !wallpaper.url && "empty"]}
                                 style:background-image={wallpaper.url ? `url(${wallpaper.url})` : null}
-                            ></span>
+                            >
+                                {#if !wallpaper.url}
+                                    <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 8h.01" /><path d="M3 6a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-12z" /><path d="M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5" /><path d="M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3" /></svg>
+                                {/if}
+                            </span>
                         {/if}
                         {#if option.value === "stars" || option.value === "random"}
                             <span class={["layer", option.value === "random" && "split"]}>
@@ -108,30 +102,28 @@
             </button>
         {/each}
     </div>
-    <input
-        bind:this={pictureInput}
-        class="s-file"
-        type="file"
-        accept="image/*,video/*"
-        multiple
-        onchange={(e) => pickPicture(e.currentTarget.files)}
-    />
-    {#if settings.background === "image"}
-        <WallpaperManager bind:settings {emphasize} {advanced} onadd={() => pictureInput?.click()} />
-    {/if}
-    {#if pictureNote}
-        <p class="s-note" transition:pop={{ from: 0.96, duration: 150 }}>{pictureNote}</p>
-    {/if}
-    {#if settings.background === "weather" && !settings.city.trim()}
-        <p class="s-note" transition:pop={{ from: 0.96, duration: 150 }}>
-            {t("clear_skies_until_you")}
-        </p>
+    <AddPicture bind:this={pictures} bind:settings {emphasize} />
+    {#if settings.background === "image" && wallpaper.url}
+        <div transition:grow>
+            <List>
+                <NavRow page="pictures" name={t("pictures")} onopen={onpictures}>
+                    {#snippet icon()}
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M15 8h.01" /><path d="M3 6a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-12z" /><path d="M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5" /><path d="M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3" /></svg>
+                    {/snippet}
+                </NavRow>
+            </List>
+        </div>
+    {:else if settings.background === "weather"}
+        <div transition:grow>
+            <List><CityRow bind:settings {weatherIssue} /></List>
+        </div>
     {/if}
 </Section>
 
 <style>
     /* background picker */
     .backgrounds {
+        outline: none;
         display: grid;
         grid-template-columns: repeat(6, 1fr);
         gap: var(--gap-1);
@@ -147,7 +139,7 @@
         /* Prism pads buttons that contain an svg */
         padding: 0 !important;
         border: none;
-        background: none;
+        background: none !important;
         color: var(--tertiary);
         font: inherit;
         font-size: 12px;
@@ -162,17 +154,18 @@
         overflow: hidden;
         border-radius: 10px;
         background: var(--background);
-        outline: 1px solid var(--helium-elevated-15);
-        outline-offset: -1px;
-        transition: outline-color calc(0.15s * var(--motion, 1)), transform calc(0.15s * var(--motion, 1)), box-shadow calc(0.15s * var(--motion, 1));
+        box-shadow: inset 0 0 0 1px var(--helium-elevated-15);
+        transition:
+            box-shadow calc(0.16s * var(--motion, 1)) var(--ease-out),
+            transform calc(0.16s * var(--motion, 1)) var(--ease-out);
     }
 
     .bg-option:hover .bg-preview {
-        outline-color: var(--helium-elevated-40);
+        box-shadow: inset 0 0 0 1px var(--helium-elevated-40);
     }
 
     .bg-option:active .bg-preview {
-        transform: scale(0.96);
+        transform: scale(0.95);
     }
 
     .bg-option.active {
@@ -180,9 +173,9 @@
     }
 
     .bg-option.active .bg-preview {
-        outline: 2px solid var(--helium-elevated);
-        outline-offset: -2px;
-        box-shadow: 0 0 0 3px var(--helium-elevated-15);
+        box-shadow:
+            0 0 0 1.5px var(--background),
+            0 0 0 3px var(--helium-elevated);
     }
 
     .bg-option:focus-visible {
@@ -190,7 +183,9 @@
     }
 
     .bg-option:focus-visible .bg-preview {
-        box-shadow: 0 0 0 3px var(--helium-elevated-40);
+        box-shadow:
+            0 0 0 1.5px var(--background),
+            0 0 0 3px var(--primary);
     }
 
     .bg-label {
@@ -235,14 +230,30 @@
 
     .shimmer {
         background:
-            repeating-linear-gradient(90deg, rgb(255 255 255 / 0.06) 0 7%, transparent 7% 14%),
+            repeating-linear-gradient(90deg, rgb(255 255 255 / 0.08) 0 7%, transparent 7% 14%),
+            linear-gradient(var(--bg-gradient-start), var(--bg-gradient-end));
+    }
+
+    :global(:root[data-light]) .shimmer {
+        background:
+            repeating-linear-gradient(90deg, rgb(255 255 255 / 0.28) 0 7%, transparent 7% 14%),
             linear-gradient(var(--bg-gradient-start), var(--bg-gradient-end));
     }
 
     .picture {
+        display: grid;
+        place-items: center;
         background-color: var(--helium-elevated-10);
         background-position: center;
         background-size: cover;
+        color: var(--tertiary);
+    }
+
+    .empty-icon {
+        width: 34%;
+        height: 34%;
+        max-width: 240px;
+        max-height: 240px;
     }
 
     .weather {
@@ -280,11 +291,18 @@
         border-radius: 50%;
         background: var(--helium-elevated);
         color: var(--background);
+        box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
     }
 
     .check :global(svg) {
         width: 11px;
         height: 11px;
         stroke-width: 3;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .bg-preview {
+            transition: none;
+        }
     }
 </style>

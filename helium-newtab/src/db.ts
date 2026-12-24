@@ -4,38 +4,50 @@
 const DB = "shimmer-tab";
 const STORE = "kv";
 
+let cached: Promise<IDBDatabase> | null = null;
+
 function open(): Promise<IDBDatabase> {
-    return new Promise((resolve, reject) => {
-        const req = indexedDB.open(DB, 1);
-        req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+    if (!cached) {
+        cached = new Promise((resolve, reject) => {
+            const req = indexedDB.open(DB, 1);
+            req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+            req.onsuccess = () => {
+                const db = req.result;
+                db.onclose = () => (cached = null);
+                db.onversionchange = () => {
+                    db.close();
+                    cached = null;
+                };
+                resolve(db);
+            };
+            req.onerror = () => {
+                cached = null;
+                reject(req.error);
+            };
+            req.onblocked = () => {
+                cached = null;
+                reject(new Error("IndexedDB blocked"));
+            };
+        });
+    }
+    return cached;
+}
+
+export async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+    const db = await open();
+    return new Promise<T>((resolve, reject) => {
+        const req = work(db.transaction(STORE, mode).objectStore(STORE));
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
     });
 }
 
-export async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-    const db = await open();
-    try {
-        return await new Promise<T>((resolve, reject) => {
-            const req = work(db.transaction(STORE, mode).objectStore(STORE));
-            req.onsuccess = () => resolve(req.result);
-            req.onerror = () => reject(req.error);
-        });
-    } finally {
-        db.close();
-    }
-}
-
 export async function transact(work: (store: IDBObjectStore) => void) {
     const db = await open();
-    try {
-        await new Promise<void>((resolve, reject) => {
-            const tx = db.transaction(STORE, "readwrite");
-            work(tx.objectStore(STORE));
-            tx.oncomplete = () => resolve();
-            tx.onerror = () => reject(tx.error);
-        });
-    } finally {
-        db.close();
-    }
+    await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE, "readwrite");
+        work(tx.objectStore(STORE));
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+    });
 }

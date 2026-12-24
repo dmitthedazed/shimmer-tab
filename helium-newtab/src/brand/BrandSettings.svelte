@@ -14,11 +14,7 @@
         type BrandImageKind,
     } from "./customBrand.svelte";
 
-    let {
-        settings = $bindable(),
-        emphasize,
-        logoShown = true,
-    }: { settings: Settings; emphasize: () => void; logoShown?: boolean } = $props();
+    let { settings = $bindable(), emphasize }: { settings: Settings; emphasize: () => void } = $props();
 
     const ACCEPT = "image/png,image/jpeg,image/webp,image/svg+xml,image/x-icon,image/vnd.microsoft.icon,image/gif,.ico";
 
@@ -26,13 +22,12 @@
     let errors = $state<Record<BrandImageKind, string>>({ logo: "", favicon: "" });
 
     const activeId = $derived(resolveBrowserId(settings.browserLogo, brandState.detected, brandState.hasCustomLogo));
-    const activeLabel = $derived(activeId === "custom" ? t("custom") : getBrowserMeta(activeId).name);
     const showStyle = $derived(activeId !== "custom" && getBrowserMeta(activeId).hasColor);
 
     const uploadSlots = $derived([
         {
             kind: "logo" as const,
-            visible: logoShown && (settings.browserLogo === "custom" || brandState.hasCustomLogo),
+            visible: settings.browserLogo === "custom",
             src: brandState.customLogo,
             titleKey: "custom_logo_image",
             removedKey: "custom_logo_removed",
@@ -40,7 +35,7 @@
         },
         {
             kind: "favicon" as const,
-            visible: settings.faviconMode === "custom" || brandState.hasCustomFavicon,
+            visible: settings.faviconMode === "custom",
             src: brandState.customFavicon,
             titleKey: "custom_favicon_image",
             removedKey: "custom_favicon_removed",
@@ -85,7 +80,7 @@
 {#snippet imageUploader(slot: (typeof uploadSlots)[number])}
     {#if slot.visible}
         <div class="more" transition:grow>
-            <Row name={t(slot.titleKey)} desc={t("custom_image_desc")}>
+            <Row name={t(slot.titleKey)} desc={slot.src ? undefined : t("custom_image_desc")}>
                 <div class="upload-controls">
                     {#if slot.src}
                         <img class={slot.previewClass} src={slot.src} alt="" draggable="false" />
@@ -94,7 +89,7 @@
                         {slot.src ? t("replace") : t("upload")}
                     </Button>
                     {#if slot.src}
-                        <Button transparent onclick={() => removeImage(slot.kind, slot.removedKey)}>{t("remove")}</Button>
+                        <Button transparent class="brand-remove" onclick={() => removeImage(slot.kind, slot.removedKey)}>{t("remove")}</Button>
                     {/if}
                     <input
                         bind:this={inputs[slot.kind]}
@@ -106,59 +101,52 @@
                 </div>
             </Row>
             {#if errors[slot.kind]}
-                <p class="s-note brand-error" transition:pop={{ from: 0.96, duration: 150 }}>{errors[slot.kind]}</p>
+                <p class="s-note brand-error" role="alert" transition:pop={{ from: 0.96, duration: 150 }}>{errors[slot.kind]}</p>
             {/if}
         </div>
     {/if}
 {/snippet}
 
-{#if logoShown}
+<Row name={t("browser_logo")}>
+    <Dropdown
+        width="166px"
+        aria-label={t("browser_logo")}
+        value={settings.browserLogo}
+        onchange={(e) => {
+            settings.browserLogo = e.currentTarget.value as BrowserLogoSetting;
+            emphasize();
+        }}
+    >
+        <option value="auto">
+            {t("brand_auto_detected", { name: getBrowserMeta(brandState.detected).name })}
+        </option>
+        {#each BROWSER_LIST as b (b.id)}
+            <option value={b.id}>{b.name}</option>
+        {/each}
+        <option value="custom">{t("brand_custom_image")}</option>
+    </Dropdown>
+</Row>
+
+{#if showStyle}
     <div class="more" transition:grow>
-        <Row name={t("browser_logo")} desc={settings.browserLogo === "auto" ? t("brand_auto_hint") : undefined}>
-            <Dropdown
-                width="210px"
-                aria-label={t("browser_logo")}
-                value={settings.browserLogo}
-                onchange={(e) => {
-                    settings.browserLogo = e.currentTarget.value as BrowserLogoSetting;
-                    emphasize();
-                }}
-            >
-                <option value="auto">
-                    {t("brand_auto_detected", { name: getBrowserMeta(brandState.detected).name })}
-                </option>
-                {#each BROWSER_LIST as b (b.id)}
-                    <option value={b.id}>{b.name}</option>
-                {/each}
-                <option value="custom">{t("brand_custom_image")}</option>
-            </Dropdown>
+        <Row name={t("logo_style")}>
+            <Segmented
+                small
+                options={[
+                    { value: "mono", label: t("logo_style_mono") },
+                    { value: "color", label: t("logo_style_color") },
+                ]}
+                bind:value={settings.logoStyle}
+                label={t("logo_style")}
+                onchange={emphasize}
+            />
         </Row>
-
-        {#if showStyle}
-            <div class="more" transition:grow>
-                <Row name={t("logo_style")}>
-                    <Segmented
-                        small
-                        options={[
-                            { value: "mono", label: t("logo_style_mono") },
-                            { value: "color", label: t("logo_style_color") },
-                        ]}
-                        bind:value={settings.logoStyle}
-                        label={t("logo_style")}
-                        onchange={emphasize}
-                    />
-                </Row>
-            </div>
-        {/if}
-
-        {@render imageUploader(uploadSlots[0])}
     </div>
 {/if}
 
-<Row
-    name={t("tab_favicon")}
-    desc={!logoShown && settings.faviconMode === "match" ? t("favicon_follows", { name: activeLabel }) : undefined}
->
+{@render imageUploader(uploadSlots[0])}
+
+<Row name={t("tab_favicon")}>
     <Segmented
         small
         options={[
@@ -197,9 +185,14 @@
     }
 
     .s-note.brand-error {
-        padding: 6px 16px;
+        padding: 6px 14px;
         border-radius: 0;
         background-color: transparent;
-        color: var(--destructive, var(--secondary));
+        color: var(--danger);
+    }
+
+    :global(.brand-remove:hover) {
+        background: var(--danger-soft) !important;
+        color: var(--danger) !important;
     }
 </style>

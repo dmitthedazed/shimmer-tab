@@ -1,36 +1,51 @@
-// Smoothed pointer position for cursor-reactive backgrounds, exposed as CSS variables on
-// :root: --mx/--my in -1..1 from the center, --px/--py in pixels. Eases towards the
-// pointer and stops animating once it has caught up. Off for touch and reduced motion,
-// and while no background listens (see trackPointer): every write restyles the page.
-const root = document.documentElement;
+// Smoothed pointer position for cursor-reactive backgrounds, exposed as CSS variables
+// (--mx/--my in -1..1 from the center) only on subscribed elements rather than :root, so
+// moving the cursor never forces a full-page style recalculation or wakes unrelated observers.
 const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
 const fine = window.matchMedia("(pointer: fine)");
 
 let tx = innerWidth / 2, ty = innerHeight / 2;
 let x = tx, y = ty;
 let frame = 0;
-let users = 0;
+const targets = new Set<HTMLElement>();
 
-/** Called by a background that reads the variables; returns its release. */
-export function trackPointer() {
-    users++;
-    return () => void users--;
+function applyVars(el: HTMLElement, mx: string, my: string) {
+    el.style.setProperty("--mx", mx);
+    el.style.setProperty("--my", my);
+}
+
+/** Subscribes an element to smoothed --mx/--my pointer parallax; returns its release. */
+export function trackPointer(el: HTMLElement) {
+    targets.add(el);
+    const w = innerWidth || 1, h = innerHeight || 1;
+    applyVars(el, ((x / w) * 2 - 1).toFixed(4), ((y / h) * 2 - 1).toFixed(4));
+    return () => {
+        targets.delete(el);
+        if (!targets.size && frame) {
+            cancelAnimationFrame(frame);
+            frame = 0;
+        }
+    };
 }
 
 function step() {
+    if (!targets.size || document.hidden) {
+        frame = 0;
+        return;
+    }
     x += (tx - x) * 0.08;
     y += (ty - y) * 0.08;
-    root.style.setProperty("--px", `${x.toFixed(1)}px`);
-    root.style.setProperty("--py", `${y.toFixed(1)}px`);
-    root.style.setProperty("--mx", ((x / innerWidth) * 2 - 1).toFixed(4));
-    root.style.setProperty("--my", ((y / innerHeight) * 2 - 1).toFixed(4));
+    const w = innerWidth || 1, h = innerHeight || 1;
+    const mx = ((x / w) * 2 - 1).toFixed(4);
+    const my = ((y / h) * 2 - 1).toFixed(4);
+    for (const el of targets) applyVars(el, mx, my);
     frame = Math.abs(tx - x) + Math.abs(ty - y) > 0.3 ? requestAnimationFrame(step) : 0;
 }
 
 window.addEventListener(
     "pointermove",
     (e) => {
-        if (!users || reduce.matches || !fine.matches || e.pointerType === "touch") return;
+        if (!targets.size || document.hidden || reduce.matches || !fine.matches || e.pointerType === "touch") return;
         tx = e.clientX;
         ty = e.clientY;
         if (!frame) frame = requestAnimationFrame(step);
@@ -38,4 +53,9 @@ window.addEventListener(
     { passive: true },
 );
 
-step();
+document.addEventListener("visibilitychange", () => {
+    if (document.hidden && frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+    }
+});

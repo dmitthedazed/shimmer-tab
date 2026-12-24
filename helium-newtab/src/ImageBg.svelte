@@ -4,17 +4,26 @@
     import { wallpaper, loadWallpaper, lookAt } from "./wallpaper.svelte";
     import { ms } from "./motion";
 
-    /** blur radius in px; veil: how much of the readability veil is drawn (0: off); picture: the
-     * veil in the page palette (the picture's colors); play: GIFs and videos move */
-    type Props = { blur?: number; veil?: number; picture?: boolean; play?: boolean };
-    let { blur = 0, veil = 1, picture = false, play = true }: Props = $props();
+    /** blur radius in px; veil: how much of the readability veil is drawn (0: off); play: GIFs and
+     * videos move */
+    type Props = { blur?: number; veil?: number; play?: boolean };
+    let { blur = 0, veil = 1, play = true }: Props = $props();
 
     // A new tab starts from the picture's small preview (known at once, from localStorage), blurred,
     // so no other color shows while IndexedDB hands over the real one.
     let thumb = $state(wallpaper.loaded ? "" : wallpaper.thumb);
     const quick = !!thumb;
 
-    onMount(() => document.getElementById("boot")?.remove());
+    let thumbTimer: ReturnType<typeof setTimeout> | undefined;
+    let layerTimer: ReturnType<typeof setTimeout> | undefined;
+
+    onMount(() => {
+        document.getElementById("boot")?.remove();
+        return () => {
+            clearTimeout(thumbTimer);
+            clearTimeout(layerTimer);
+        };
+    });
 
     loadWallpaper();
 
@@ -42,15 +51,27 @@
         const i = layers.findIndex((l) => l.key === k);
         if (i < 0 || layers[i].shown) return;
         layers[i].shown = true;
-        if (thumb) setTimeout(() => (thumb = ""), ms(400));
-        if (i > 0) setTimeout(() => (layers = layers.filter((l) => l.key >= k)), ms(700));
+        if (thumb) {
+            clearTimeout(thumbTimer);
+            thumbTimer = setTimeout(() => (thumb = ""), ms(400));
+        }
+        if (i > 0) {
+            clearTimeout(layerTimer);
+            layerTimer = setTimeout(() => (layers = layers.filter((l) => l.key >= k)), ms(700));
+        }
     }
 
-    // a hidden tab has no use for the next frames
+    // a hidden tab has no use for the next frames; release the decoder immediately on unmount
     function pauseHidden(video: HTMLVideoElement) {
         const sync = () => (document.hidden ? video.pause() : void video.play().catch(() => {}));
+        sync();
         document.addEventListener("visibilitychange", sync);
-        return () => document.removeEventListener("visibilitychange", sync);
+        return () => {
+            document.removeEventListener("visibilitychange", sync);
+            video.pause();
+            video.removeAttribute("src");
+            video.load();
+        };
     }
 
     const ready = (e: Event, k: number) => {
@@ -62,7 +83,7 @@
     const drop = (k: number) => (layers = layers.filter((l) => l.key !== k));
 </script>
 
-<div class={["image", layers.length > 1 && "switching"]} style:--blur="{blur}px" aria-hidden="true">
+<div class={["image", blur > 0 && "blurred", layers.length > 1 && "switching"]} style:--blur="{blur}px" aria-hidden="true">
     {#if thumb}
         <img src={thumb} alt="" class="thumb" decoding="sync" />
         {#if wallpaper.frame}
@@ -84,6 +105,7 @@
                     muted
                     loop
                     autoplay
+                    preload="auto"
                     playsinline
                     disablepictureinpicture
                     onloadeddata={(e) => ready(e, layer.key)}
@@ -107,18 +129,18 @@
     <div
         class={["scrim", look.light && "light"]}
         style:opacity={look.scrim}
-        style:--scrim={picture ? "var(--bg-surface)" : null}
     ></div>
 </div>
 
 <style>
-    /* Stars' colors while the picture decodes, or when there is none yet */
+    /* while the picture decodes, under a transparent one, or when there is none yet */
     .image {
         position: fixed;
         inset: 0;
         z-index: 0;
         overflow: hidden;
-        background: linear-gradient(hsl(234 40% 14%), hsl(230 47% 29%));
+        contain: strict;
+        background: #262626;
     }
 
     .layer {
@@ -140,6 +162,10 @@
         object-fit: cover;
         filter: blur(var(--blur));
         transition: filter calc(0.25s * var(--motion, 1)) ease;
+    }
+
+    .image:not(.blurred) .media {
+        filter: none;
     }
 
     /* moved or resized: frameStyle() says where */
@@ -186,11 +212,11 @@
         height: calc(100% + 160px);
     }
 
-    /* dark navy under light text, Prism's light surface under dark text (wallpaper.svelte.ts) */
+    /* black under light text, white under dark: it dims the picture, never tints it */
     .scrim {
         position: absolute;
         inset: 0;
-        background: var(--scrim, rgb(8 12 32));
+        background: #000;
         transition:
             opacity calc(0.25s * var(--motion, 1)) ease,
             background-color calc(0.6s * var(--motion, 1)) ease;
@@ -204,6 +230,6 @@
     }
 
     .scrim.light {
-        background: var(--scrim, rgb(251 252 255));
+        background: #fff;
     }
 </style>

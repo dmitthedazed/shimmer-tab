@@ -67,34 +67,51 @@ async function build(src: string, opaque: boolean): Promise<string> {
     const image = ctx.getImageData(0, 0, N, N);
     const d = image.data;
 
-    const light = new Float32Array(N * N);
-    const sat = new Float32Array(N * N);
-    const seen: number[] = [];
-    for (let i = 0; i < N * N; i++) {
-        const r = d[i * 4] / 255, g = d[i * 4 + 1] / 255, b = d[i * 4 + 2] / 255;
-        const max = Math.max(r, g, b), min = Math.min(r, g, b);
-        light[i] = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        sat[i] = max === 0 ? 0 : (max - min) / max;
-        if (d[i * 4 + 3] > 128) seen.push(light[i]);
+    const pixels = N * N;
+    const hist = new Uint32Array(256);
+    let opaqueCount = 0;
+    for (let i = 0; i < pixels; i++) {
+        const o = i * 4;
+        if (d[o + 3] <= 128) continue;
+        const lum = 0.2126 * d[o] + 0.7152 * d[o + 1] + 0.0722 * d[o + 2];
+        hist[Math.min(255, Math.max(0, lum | 0))]++;
+        opaqueCount++;
     }
-    seen.sort((a, b) => a - b);
-    const dominant = seen.length ? seen[Math.floor(seen.length / 2)] : 0;
+    let dominant = 0;
+    if (opaqueCount) {
+        const target = opaqueCount >> 1;
+        let acc = 0;
+        for (let b = 0; b < 256; b++) {
+            acc += hist[b];
+            if (acc > target) {
+                dominant = b / 255;
+                break;
+            }
+        }
+    }
 
     // opaque icons: the background is their most common color (edges can be a frame, like Notion's)
     const bg = opaque ? dominantColor(d) : [0, 0, 0];
 
-    const details = new Float32Array(N * N);
-    const alphas = new Float32Array(N * N);
-    for (let i = 0; i < N * N; i++) {
-        const a = d[i * 4 + 3] / 255;
+    const details = new Float32Array(pixels);
+    const alphas = new Float32Array(pixels);
+    const normSq = 441 * 441;
+    for (let i = 0; i < pixels; i++) {
+        const o = i * 4;
+        const a = d[o + 3] / 255;
         let detail: number;
         if (opaque) {
             // the glyph is anything that differs from the background color
-            const dist = Math.hypot(d[i * 4] - bg[0], d[i * 4 + 1] - bg[1], d[i * 4 + 2] - bg[2]) / 441;
+            const dr = d[o] - bg[0], dg = d[o + 1] - bg[1], db = d[o + 2] - bg[2];
+            const dist = Math.sqrt((dr * dr + dg * dg + db * db) / normSq);
             detail = clamp((dist - 0.12) / 0.2);
         } else {
             // near-white/near-black details on a logo body become cut-outs
-            detail = clamp((Math.abs(light[i] - dominant) - 0.3) / 0.3) * clamp(1 - sat[i] * 2.5);
+            const r = d[o] / 255, g = d[o + 1] / 255, b = d[o + 2] / 255;
+            const max = Math.max(r, g, b), min = Math.min(r, g, b);
+            const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            const sat = max === 0 ? 0 : (max - min) / max;
+            detail = clamp((Math.abs(lum - dominant) - 0.3) / 0.3) * clamp(1 - sat * 2.5);
         }
         details[i] = detail;
         alphas[i] = a;
@@ -162,10 +179,16 @@ function remember(storeKey: string, mask: string) {
     } catch {} // full: it is rebuilt next time
 }
 
+const syncMaskMemo = new Map<string, string>();
 /** the mask if a previous tab already built it: synchronous, for the first frame */
 export function cachedMask(src: string, opaque: boolean): string {
+    const key = maskKey(src, opaque);
+    const hit = syncMaskMemo.get(key);
+    if (hit !== undefined) return hit;
     try {
-        return localStorage.getItem(fingerprint(maskKey(src, opaque))) ?? "";
+        const val = localStorage.getItem(fingerprint(key)) ?? "";
+        syncMaskMemo.set(key, val);
+        return val;
     } catch {
         return "";
     }
@@ -178,7 +201,10 @@ export function tintMask(src: string, opaque: boolean) {
     if (!mask) {
         mask = build(src, opaque);
         cache.set(key, mask);
-        mask.then((m) => remember(fingerprint(key), m), () => {});
+        mask.then((m) => {
+            syncMaskMemo.set(key, m);
+            remember(fingerprint(key), m);
+        }, () => {});
     }
     return mask;
 }
@@ -202,8 +228,10 @@ async function buildKnockout(src: string): Promise<string | null> {
     const light = (0.2126 * bg[0] + 0.7152 * bg[1] + 0.0722 * bg[2]) / 255;
     if (light < 0.85) return null; // only near-white backgrounds
     let sum = 0, weight = 0;
+    const normSq = 441 * 441;
     for (let i = 0; i < d.length; i += 4) {
-        const dist = Math.hypot(d[i] - bg[0], d[i + 1] - bg[1], d[i + 2] - bg[2]) / 441;
+        const dr = d[i] - bg[0], dg = d[i + 1] - bg[1], db = d[i + 2] - bg[2];
+        const dist = Math.sqrt((dr * dr + dg * dg + db * db) / normSq);
         d[i + 3] = Math.round(d[i + 3] * clamp((dist - 0.06) / 0.18));
         const a = d[i + 3] / 255;
         sum += a * (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;

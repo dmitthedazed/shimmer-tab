@@ -87,12 +87,14 @@ export type Settings = {
     idleFade: boolean;
     /** looks against speed: "performance" drops the glass blur, transitions and the intro */
     effects: "performance" | "balanced" | "beauty";
-    /** the Effects slider was moved by hand: never switched to Speed on our own then */
+    /** Effects were moved by hand: never switched to Speed on our own then */
     effectsChosen: boolean;
     /** Speed was switched on automatically (perf.ts) and the notice about it is still due */
     effectsAuto: boolean;
     /** entrance animation of the wallpaper on page load */
     intro: boolean;
+    /** snow around New Year (season.ts) */
+    snow: boolean;
     /** how fast every animation plays, 1 is as designed (motion.ts SPEEDS) */
     animSpeed: number;
     shortcuts: boolean;
@@ -161,6 +163,7 @@ export const defaults: Settings = {
     quiet: false,
     idleFade: false,
     intro: true,
+    snow: true,
     animSpeed: 1,
     shortcuts: true,
     lockShortcuts: false,
@@ -255,7 +258,7 @@ export function normalize(raw: Record<string, unknown> | null | undefined): Sett
     if (!["tab", "hour", "day", "never"].includes(settings.wallpaperEvery)) settings.wallpaperEvery = defaults.wallpaperEvery;
     if (![0.5, 0.75, 1, 1.5, 2].includes(settings.animSpeed)) settings.animSpeed = defaults.animSpeed;
     if (typeof settings.fullNames !== "boolean") settings.fullNames = defaults.fullNames;
-    for (const key of ["focusSearch", "places", "folderTabs"] as const)
+    for (const key of ["focusSearch", "places", "folderTabs", "snow"] as const)
         if (typeof settings[key] !== "boolean") settings[key] = defaults[key];
     if (!["top", "center", "bottom"].includes(settings.valign)) settings.valign = defaults.valign;
     if (typeof settings.theme !== "string") settings.theme = defaults.theme;
@@ -265,20 +268,29 @@ export function normalize(raw: Record<string, unknown> | null | undefined): Sett
     return settings;
 }
 
+let cachedMirrorRaw: string | null | undefined = undefined;
+let cachedMirrorVal: Settings | null = null;
+
 /**
  * Synchronous first guess from a localStorage mirror of the synced settings, so the first
  * frame already has the right logo, background and widgets instead of the defaults.
  */
 export function loadCached(): Settings {
     try {
-        return normalize(JSON.parse(localStorage.getItem(MIRROR) ?? "null"));
+        const raw = localStorage.getItem(MIRROR);
+        if (raw === cachedMirrorRaw && cachedMirrorVal) return structuredClone(cachedMirrorVal);
+        const val = normalize(JSON.parse(raw ?? "null"));
+        cachedMirrorRaw = raw;
+        cachedMirrorVal = val;
+        return structuredClone(val);
     } catch {
-        return { ...defaults };
+        return structuredClone(defaults);
     }
 }
 
 // what the stores hold now, in a fixed key order: opening a tab must not write anything
 let stored = "";
+let lastMirrorWritten: string | null = null;
 const canon = (settings: Settings) => JSON.stringify(normalize(settings as unknown as Record<string, unknown>));
 
 export async function load(): Promise<Settings> {
@@ -287,7 +299,7 @@ export async function load(): Promise<Settings> {
             ? (await chrome.storage.sync.get(KEY))[KEY]
             : JSON.parse(localStorage.getItem(MIRROR) ?? "null");
         const settings = normalize(raw);
-        stored = canon(settings);
+        stored = JSON.stringify(settings);
         return settings;
     } catch {
         return loadCached();
@@ -329,9 +341,14 @@ export function save(settings: Settings) {
     const plain = $state.snapshot(settings);
     const json = canon(plain);
     if (!hasChrome && json === stored) return;
-    try {
-        if (localStorage.getItem(MIRROR) !== json) localStorage.setItem(MIRROR, json);
-    } catch {}
+    if (json !== lastMirrorWritten) {
+        try {
+            if (localStorage.getItem(MIRROR) !== json) localStorage.setItem(MIRROR, json);
+            lastMirrorWritten = json;
+            cachedMirrorRaw = json;
+            cachedMirrorVal = plain;
+        } catch {}
+    }
     if (!hasChrome) return void (stored = json);
     latest = plain;
     clearTimeout(timer);

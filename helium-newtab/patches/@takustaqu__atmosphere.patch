@@ -2,7 +2,34 @@ diff --git a/dist/index.js b/dist/index.js
 index d578ea41d975007955caee1aa5f47ad3ebb92032..4dc366929d06b2e0fab137ad2055d7eac7e5e66c 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -9191,7 +9191,7 @@ var Atmosphere = class {
+@@ -9014,6 +9014,16 @@ var Atmosphere = class {
+       this.startLoop();
+     }
+   };
++  // Shimmer Tab: pause the sky loop while the tab is hidden to save CPU/GPU/battery
++  onVisibilityChange = () => {
++    if (!this.wantRunning || this.reducedMotion) return;
++    if (document.hidden) {
++      this.stopLoop();
++    } else {
++      this.last = performance.now();
++      this.startLoop();
++    }
++  };
+   constructor(canvas, options = {}) {
+     this.canvas = canvas;
+     this.opts = options;
+@@ -9062,6 +9072,9 @@ var Atmosphere = class {
+       this.motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
+       this.motionQuery.addEventListener("change", this.onMotionChange);
+     }
++    if (typeof document !== "undefined") {
++      document.addEventListener("visibilitychange", this.onVisibilityChange);
++    }
+     if (options.autoStart !== false) this.start();
+   }
+   /** true when the environment asks for reduced motion (and the option honors it) */
+@@ -9191,7 +9204,7 @@ var Atmosphere = class {
    }
    probe(t, options) {
      return this.renderer.probe(
@@ -11,7 +38,21 @@ index d578ea41d975007955caee1aa5f47ad3ebb92032..4dc366929d06b2e0fab137ad2055d7ea
        this.animator.current,
        this.cam,
        this.animator.wind,
-@@ -9274,13 +9274,16 @@ var Atmosphere = class {
+@@ -9250,7 +9263,7 @@ var Atmosphere = class {
+     this.stopLoop();
+   }
+   startLoop() {
+-    if (this.raf) return;
++    if (this.raf || (typeof document !== "undefined" && document.hidden)) return;
+     const now = performance.now();
+     if (!this.startedAt) this.startedAt = now;
+     this.last = now;
+@@ -9270,17 +9283,21 @@ var Atmosphere = class {
+     this.raf = 0;
+   }
+   draw(t) {
++    if (this.renderer.lost) return;
+     if (!this.startedAt) {
        this.startedAt = t;
        this.last = t;
      }
@@ -30,3 +71,13 @@ index d578ea41d975007955caee1aa5f47ad3ebb92032..4dc366929d06b2e0fab137ad2055d7ea
        this.animator.current,
        this.cam,
        this.animator.wind,
+@@ -9333,6 +9350,9 @@ var Atmosphere = class {
+     this.observer = null;
+     this.motionQuery?.removeEventListener("change", this.onMotionChange);
+     this.motionQuery = null;
++    if (typeof document !== "undefined") {
++      document.removeEventListener("visibilitychange", this.onVisibilityChange);
++    }
+     this.renderer.dispose(options);
+   }
+ };

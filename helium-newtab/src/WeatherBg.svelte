@@ -1,23 +1,10 @@
 <script lang="ts" module>
-    export type Sky = "clear" | "fair" | "summer" | "overcast" | "fog" | "rain" | "thunderstorm" | "snow";
-
-    /** WMO weather code → the closest sky preset */
-    export function skyFor(code: number): Sky {
-        if (code === 0) return "clear";
-        if (code === 1) return "fair";
-        if (code === 2) return "summer";
-        if (code === 3) return "overcast";
-        if (code <= 48) return "fog";
-        if (code <= 67) return "rain";
-        if (code <= 77) return "snow";
-        if (code <= 82) return "rain";
-        if (code <= 86) return "snow";
-        return "thunderstorm";
-    }
+    export { skyFor, type Sky } from "./sky";
 </script>
 
 <script lang="ts">
     import { onMount } from "svelte";
+    import type { Sky } from "./sky";
 
     // The sky is @takustaqu/atmosphere (MIT): one WebGL fragment shader that draws clouds,
     // rain, snow, lightning, sun and stars for a preset and a time of day. It is loaded on
@@ -47,8 +34,20 @@
         readAt = Date.now();
     });
     $effect(() => {
-        const id = setInterval(() => document.hidden || beat++, 60_000);
-        return () => clearInterval(id);
+        let id = 0;
+        const sync = () => {
+            clearInterval(id);
+            id = 0;
+            if (document.hidden) return;
+            beat++;
+            id = window.setInterval(() => beat++, 60_000);
+        };
+        document.addEventListener("visibilitychange", sync);
+        if (!document.hidden) id = window.setInterval(() => beat++, 60_000);
+        return () => {
+            clearInterval(id);
+            document.removeEventListener("visibilitychange", sync);
+        };
     });
     const cur = $derived.by(() => {
         void beat;
@@ -99,7 +98,9 @@
     const limit = (light: import("@takustaqu/atmosphere").AtmosphereLight | null) => {
         const frame = light?.frame;
         if (!frame) return;
-        const peak = Math.max(...frame.grid.cells.map((c) => c.luminance));
+        const cells = frame.grid.cells;
+        let peak = 0;
+        for (let i = 0; i < cells.length; i++) if (cells[i].luminance > peak) peak = cells[i].luminance;
         const over = Math.min(CEILING.average / frame.average.luminance, CEILING.peak / peak);
         // opacity mixes display-encoded values, luminance is about their 2.2 power
         const next = Math.min(1, Math.max(0.3, over ** (1 / 2.2)));
@@ -122,10 +123,21 @@
     });
     let atmosphere: import("@takustaqu/atmosphere").Atmosphere | undefined = $state();
     let ready = $state(false);
-    // Atmosphere keeps this object and reads the cap every frame, so a new cap applies live
+    // Atmosphere keeps this object and reads the cap every frame, so a new cap applies live;
+    // fps <= 0 (Speed mode) renders a single still frame and stops the loop.
     let options: import("@takustaqu/atmosphere").AtmosphereOptions | undefined = $state.raw();
     $effect(() => {
-        if (options) options.fps = fps;
+        if (!options || !atmosphere) return;
+        options.fps = fps || 30;
+        if (fps <= 0) {
+            atmosphere.stop();
+            if (ready) {
+                atmosphere.jump(grade(cur.sky, cur.hour));
+                limit(atmosphere.measureLight(PROBE));
+            }
+        } else if (ready) {
+            atmosphere.start();
+        }
     });
 
     onMount(() => {
@@ -135,7 +147,7 @@
             if (gone || !canvas) return;
             options = {
                 ...grade(cur.sky, cur.hour),
-                fps,
+                fps: fps || 30,
                 animator: brisk ? { tau: 0.35 } : undefined,
                 // only acts when a frame overruns its budget: weak GPUs get a softer sky
                 // instead of a stuttering one
@@ -151,7 +163,8 @@
                         // no WebGL or a failed shader: the gradient stays, the loop rests
                         if (!ok) instance.stop();
                         else if (!ready) {
-                            instance.start();
+                            if (fps <= 0) instance.jump(grade(cur.sky, cur.hour));
+                            else instance.start();
                             limit(instance.measureLight(PROBE));
                         }
                         ready = ok;
@@ -159,7 +172,7 @@
                     if (instance) settle();
                     else queueMicrotask(settle);
                 },
-                lightProbe: { ...PROBE, rate: 1 },
+                lightProbe: { ...PROBE, rate: 0.25 },
                 onLight: limit,
             };
             instance = new Atmosphere(canvas, options);
@@ -173,7 +186,16 @@
     });
 
     $effect(() => {
-        atmosphere?.set(grade(cur.sky, cur.hour));
+        if (!atmosphere) return;
+        if (fps <= 0) {
+            if (ready) {
+                atmosphere.jump(grade(cur.sky, cur.hour));
+                limit(atmosphere.measureLight(PROBE));
+            }
+        } else {
+            atmosphere.set(grade(cur.sky, cur.hour));
+            if (brisk && ready) limit(atmosphere.measureLight(PROBE));
+        }
     });
 </script>
 
@@ -189,6 +211,7 @@
         z-index: 0;
         overflow: hidden;
         isolation: isolate;
+        contain: strict;
         background: linear-gradient(hsl(234 40% 14%), hsl(230 47% 29%));
     }
 

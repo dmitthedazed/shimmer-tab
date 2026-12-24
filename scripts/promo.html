@@ -1,0 +1,57 @@
+<!doctype html>
+<!-- Chrome Web Store promo tiles, rendered at exact size by store-assets.sh:
+     ?tile=small (440×280) or ?tile=marquee (1400×560), &shot=<picture of the new tab> -->
+<meta charset="utf-8" />
+<style>
+    @font-face {
+        font-family: "Instrument Sans";
+        src: url("../helium-newtab/node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2");
+        font-weight: 400 700;
+    }
+    * { margin: 0; box-sizing: border-box; }
+    body {
+        position: relative;
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+        background: #3450d1;
+        color: #fff;
+        font-family: "Instrument Sans";
+    }
+    /* the icon's disc: five bands of one light, running out */
+    .disc {
+        position: absolute;
+        aspect-ratio: 1;
+        border-radius: 50%;
+        background: linear-gradient(90deg, #fff 20%, #d6dcf6 20% 40%, #aeb9ed 40% 60%, #8596e3 60% 80%, #677cdd 80%);
+    }
+    h1 { position: absolute; font-weight: 600; letter-spacing: -0.035em; line-height: 0.98; }
+    p, img { display: none; }
+
+    .small .disc { width: 330px; left: 216px; top: -124px; }
+    .small h1 { left: 30px; bottom: 28px; font-size: 46px; }
+
+    .marquee .disc { width: 760px; left: 610px; top: -100px; }
+    .marquee h1 { left: 84px; top: 158px; font-size: 104px; }
+    .marquee p { display: block; position: absolute; left: 88px; top: 386px; font-size: 30px; font-weight: 500; letter-spacing: -0.01em; color: #dfe4fa; }
+    .marquee img {
+        display: block;
+        position: absolute;
+        left: 720px;
+        top: 104px;
+        width: 800px;
+        border-radius: 20px;
+        box-shadow: 0 2px 6px rgb(8 14 50 / 0.25), 0 28px 70px rgb(8 14 50 / 0.45);
+    }
+</style>
+<body>
+    <div class="disc"></div>
+    <img alt="" />
+    <h1>Shimmer<br />Tab</h1>
+    <p>A calm new tab page for Helium</p>
+    <script>
+        const q = new URLSearchParams(location.search);
+        document.body.className = q.get("tile") ?? "small";
+        if (q.get("shot")) document.querySelector("img").src = q.get("shot");
+    </script>
+</body>

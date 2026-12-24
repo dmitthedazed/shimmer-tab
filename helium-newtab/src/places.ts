@@ -73,25 +73,29 @@ export async function findPlaces(text: string): Promise<{ places: Place[]; pick:
 
     const [tabs, rest] = await Promise.all([openTabs(), (stored ??= readStored())]);
     const byUrl = new Map<string, { place: Indexed; score: number; strong: boolean }>();
-    // tabs come first, so a page that is open stays "switch to tab"
-    for (const place of [...tabs, ...rest]) {
-        const match = scoreEither(q, place.t, place.u);
-        if (!match) continue;
-        const score =
-            place.kind === "tab"
-                ? match * 1.1
-                : place.kind === "bookmark"
-                  ? match * 1.05
-                  : match + Math.min(0.15, Math.log2(1 + place.visits) * 0.02);
-        // a history title alone doesn't take Enter from the search, an address does
-        const strong = q.length >= 2 && (place.u.startsWith(q) || (place.kind !== "history" && place.t.startsWith(q)));
-        const seen = byUrl.get(place.url);
-        if (!seen) byUrl.set(place.url, { place, score, strong });
-        else {
-            seen.score = Math.max(seen.score, score);
-            seen.strong ||= strong;
+    const visit = (list: Indexed[]) => {
+        for (const place of list) {
+            const match = scoreEither(q, place.t, place.u);
+            if (!match) continue;
+            const score =
+                place.kind === "tab"
+                    ? match * 1.1
+                    : place.kind === "bookmark"
+                      ? match * 1.05
+                      : match + Math.min(0.15, Math.log2(1 + place.visits) * 0.02);
+            // a history title alone doesn't take Enter from the search, an address does
+            const strong = q.length >= 2 && (place.u.startsWith(q) || (place.kind !== "history" && place.t.startsWith(q)));
+            const seen = byUrl.get(place.url);
+            if (!seen) byUrl.set(place.url, { place, score, strong });
+            else {
+                seen.score = Math.max(seen.score, score);
+                seen.strong ||= strong;
+            }
         }
-    }
+    };
+    // tabs come first, so a page that is open stays "switch to tab"
+    visit(tabs);
+    visit(rest);
     const ranked = [...byUrl.values()].sort((a, b) => b.score - a.score).slice(0, MAX);
     return { places: ranked.map((r) => r.place), pick: !!ranked[0]?.strong };
 }

@@ -70,6 +70,24 @@ const POPULAR = [
     "chatgpt.com", "perplexity.ai", "npmjs.com", "developer.mozilla.org", "archlinux.org",
 ];
 
+const POPULAR_RANK = new Map(POPULAR.map((host, i) => [host, i]));
+const entryMeta = new WeakMap<Entry, { origin: string; host: string; boost: number }>();
+function metaOf(entry: Entry) {
+    let m = entryMeta.get(entry);
+    if (!m) {
+        let origin = "";
+        try {
+            const url = new URL(entry.u);
+            if (!url.hostname.includes("{")) origin = url.origin;
+        } catch {}
+        const host = origin.replace(/^https?:\/\/(www\.)?/, "");
+        const boost = POPULAR_RANK.get(host) ?? -1;
+        m = { origin, host, boost };
+        entryMeta.set(entry, m);
+    }
+    return m;
+}
+
 export type BangSuggestion = { trigger: string; service: string; origin: string };
 
 /**
@@ -87,7 +105,7 @@ export function suggestBangs(prefix: string, limit = 6): BangSuggestion[] {
         loadBangs();
         return [...exact, ...mine].slice(0, limit);
     }
-    const taken = new Set(own.map((b) => b.trigger));
+    const taken = own.length ? new Set(own.map((b) => b.trigger)) : null;
     const found: (BangSuggestion & { rank: number })[] = [];
     const boosted = new Set<string>();
     for (let i = 0; i < catalog.length && found.length < 200; i++) {
@@ -95,17 +113,12 @@ export function suggestBangs(prefix: string, limit = 6): BangSuggestion[] {
         let best: string | null = null;
         for (const t of entry.ts) {
             const lt = t.toLowerCase();
-            if (lt.startsWith(p) && !taken.has(lt) && (best === null || lt.length < best.length)) best = lt;
+            if (lt.startsWith(p) && !taken?.has(lt) && (best === null || lt.length < best.length)) best = lt;
         }
         if (best === null) continue;
-        let origin = "";
-        try {
-            const url = new URL(entry.u);
-            if (!url.hostname.includes("{")) origin = url.origin;
-        } catch {}
-        const host = origin.replace(/^https?:\/\/(www\.)?/, "");
+        const { origin, host, boost: rawBoost } = metaOf(entry);
         // only a service's main bang gets the boost, not all its variants
-        const boost = boosted.has(host) ? -1 : POPULAR.indexOf(host);
+        const boost = boosted.has(host) ? -1 : rawBoost;
         if (boost >= 0) boosted.add(host);
         // exact trigger first, then well-known services, then catalog order
         const rank = best === p ? -1e6 : boost >= 0 ? -1e5 + boost : i;

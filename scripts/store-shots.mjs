@@ -48,13 +48,22 @@ if (theme === "dark") {
     await sleep(1500);
 
     // 5. icon containers, tinted, with the shortcut settings
-    await r.setup({ ...base, background: "stars", iconStyle: "contained", iconTint: true, tintColor: "accent" }, { tab: "shortcuts", wait: 3500 });
+    await r.setup({ ...base, background: "stars", iconStyle: "contained", iconTint: true, tintColor: "accent" }, { wait: 3500 });
     await r.clickEl(gear, 200);
     await sleep(700);
+    await r.clickEl(`document.querySelector('[data-page="shortcuts"]')`, 200);
+    await sleep(500);
     await shot("screenshot-5");
+
+    // the plain tab on the wide promo tile (promo.html), sharper than it is shown there
+    await r.setup({ ...base, background: "shimmer", clock: false, weather: false, snow: false }, { wait: 3500 });
+    await r.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1.5, mobile: false });
+    await sleep(800);
+    await shot("promo-tab");
+    await r.send("Emulation.clearDeviceMetricsOverride");
 } else {
     // 3. settings in light, wallpaper picker
-    await r.setup({ ...base, background: "shimmer" }, { tab: "look", wait: 3500 });
+    await r.setup({ ...base, background: "shimmer" }, { wait: 3500 });
     await r.clickEl(gear, 200);
     await sleep(1500);
     await shot("screenshot-3");

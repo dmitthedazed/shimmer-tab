@@ -1,20 +1,19 @@
 // Motion borrowed from Prism: its Tooltip scales in from 0.8 with a fade in 0.15s,
 // its CopyIcon swaps icons by scaling them, buttons press to 0.97 in 0.2s.
 import { tick } from "svelte";
-import { cubicOut } from "svelte/easing";
 import { flip as svelteFlip } from "svelte/animate";
 import { fade as svelteFade, slide as svelteSlide } from "svelte/transition";
 
 const reduced = typeof window !== "undefined" ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
 
-/** Speed mode (Settings → Look → Effects, data-fx set by App.svelte): no motion at all. */
+/** Speed mode (Settings → Layout and effects, data-fx set by App.svelte): no motion at all. */
 export const speed = () => typeof document !== "undefined" && document.documentElement.dataset.fx === "performance";
 /** no movement: Speed mode or the system's reduced motion */
 export const still = () => speed() || !!reduced?.matches;
 
 const NONE = { duration: 0 };
 
-// Animation speed (Settings → Look → Effects): every duration and delay is multiplied by
+// Animation speed (Settings → Layout and effects): every duration and delay is multiplied by
 // `k`, 1 / speed, and the wallpapers' own motion runs 1 / k as fast. CSS reads it as
 // --motion (the star drift too); the shimmer and the weather sky (patched Prism and
 // atmosphere, see patches/) as globalThis.__shimmerMotion. Both are set here so a new tab
@@ -41,31 +40,127 @@ function scale<P extends Timing>(params: P | undefined, fallback: Timing["durati
     } as P;
 }
 
-export const flip: typeof svelteFlip = (node, rects, params) =>
-    still() ? NONE : svelteFlip(node, rects, scale(params, (d) => Math.sqrt(d) * 120));
-export const fade: typeof svelteFade = (node, params) => (still() ? NONE : svelteFade(node, scale(params, 400)));
-export const slide: typeof svelteSlide = (node, params) => (still() ? NONE : svelteSlide(node, scale(params, 400)));
+// Unified smooth exponential-out easing (matches --ease-out in lock.css)
+const bezier = (x1: number, y1: number, x2: number, y2: number) => (t: number) => {
+    if (t <= 0 || t >= 1) return t;
+    let lo = 0, hi = 1, u = t;
+    const sample = (p1: number, p2: number, s: number) =>
+        3 * (1 - s) * (1 - s) * s * p1 + 3 * (1 - s) * s * s * p2 + s * s * s;
+    for (let i = 0; i < 8; i++) {
+        u = (lo + hi) / 2;
+        const x = sample(x1, x2, u);
+        if (x < t) lo = u;
+        else hi = u;
+    }
+    return sample(y1, y2, u);
+};
+export const easeOut = bezier(0.22, 1, 0.36, 1);
 
-/** Tooltip-style appear/disappear; with reduced motion just the fade, in Speed nothing. */
-export function pop(_node: Element, { duration = 150, from = 0.8 } = {}) {
+export const flip: typeof svelteFlip = (node, rects, params) =>
+    still() ? NONE : svelteFlip(node, rects, { easing: easeOut, ...scale(params, (d) => Math.sqrt(d) * 120) });
+export const fade: typeof svelteFade = (node, params) => (still() ? NONE : svelteFade(node, scale(params, 300)));
+export const slide: typeof svelteSlide = (node, params) =>
+    still() ? NONE : svelteSlide(node, { easing: easeOut, ...scale(params, 300) });
+
+type PopParams = { duration?: number; outDuration?: number; from?: number; y?: number };
+
+/**
+ * Helium Prism appear/disappear with open/close asymmetry: opening invites, closing
+ * gets out of the way faster with half the travel. Uses `transform` (not `translate`)
+ * so it composes cleanly with centered dialogs using `translate: -50% -50%`.
+ * With reduced motion it degrades to a pure opacity fade; in Speed mode nothing runs.
+ */
+export function pop(
+    _node: Element,
+    { duration = 180, outDuration, from = 0.84, y = 0 }: PopParams = {},
+    options?: { direction?: "in" | "out" | "both" },
+) {
     if (speed()) return NONE;
-    const s = reduced?.matches ? 1 : from;
-    return {
-        duration: ms(duration),
-        easing: cubicOut,
-        css: (t: number) => `opacity: ${t}; scale: ${s + (1 - s) * t};`,
+    const make = (closing: boolean) => {
+        const s = reduced?.matches ? 1 : closing ? Math.min(1, from + (1 - from) * 0.4) : from;
+        const dy = reduced?.matches ? 0 : closing ? y * 0.5 : y;
+        const d = closing ? (outDuration ?? Math.round(duration * 0.68)) : duration;
+        return {
+            duration: ms(d),
+            easing: easeOut,
+            css: (t: number) => {
+                const p = 1 - t;
+                const scaleVal = s + (1 - s) * t;
+                const transform =
+                    s !== 1 && dy
+                        ? `transform: translate3d(0, ${(dy * p).toFixed(2)}px, 0) scale(${scaleVal.toFixed(4)});`
+                        : s !== 1
+                          ? `transform: scale(${scaleVal.toFixed(4)});`
+                          : dy
+                            ? `transform: translate3d(0, ${(dy * p).toFixed(2)}px, 0);`
+                            : "";
+                return `opacity: ${t};${transform}`;
+            },
+        };
     };
+    if (options?.direction === "in" || options?.direction === "out") return make(options.direction === "out");
+    return (({ direction }: { direction: "in" | "out" }) => make(direction === "out")) as unknown as ReturnType<typeof make>;
 }
 
-/** A settings row (or a group of them) opening up in its list: height and fade, Prism timing. */
-export function grow(node: Element, { duration = 200 } = {}) {
+/** Floating panel / dialog / toast surface entrance and quicker exit. */
+export const panelPop = (node: Element, params: PopParams = {}, options?: { direction?: "in" | "out" | "both" }) =>
+    pop(node, { from: 0.96, y: 8, duration: 220, outDuration: 140, ...params }, options);
+
+/** Anchored dropdown / menu / autocomplete list (pass negative `y` to drop down, positive to rise up). */
+export const menuPop = (node: Element, params: PopParams = {}, options?: { direction?: "in" | "out" | "both" }) =>
+    pop(node, { from: 0.97, y: -5, duration: 180, outDuration: 120, ...params }, options);
+
+/** A settings row (or a group of them) opening up in its list: height and fade, synced with panel morph. */
+export function grow(node: Element, { duration = 220 } = {}) {
     if (still()) return NONE;
     const h = (node as HTMLElement).offsetHeight;
     return {
         duration: ms(duration),
-        easing: cubicOut,
+        easing: easeOut,
         // the list's 2px gap comes and goes with it
         css: (t: number) => `overflow: hidden; height: ${t * h}px; opacity: ${t}; margin-top: ${(t - 1) * 2}px;`,
+    };
+}
+
+/**
+ * Svelte attachment that feathers the top/bottom edges of a scrollable container only
+ * while content actually extends beyond that edge (zero visual cost when everything fits).
+ */
+export function scrollFade(node: HTMLElement) {
+    node.setAttribute("data-scroll-fade", "");
+    const MAX = 28;
+    let raf = 0;
+    let lastTop = -1;
+    let lastBottom = -1;
+    const update = () => {
+        raf = 0;
+        const top = Math.round(Math.min(MAX, Math.max(0, node.scrollTop)) * 2) / 2;
+        const rest = node.scrollHeight - node.clientHeight - node.scrollTop;
+        const bottom = Math.round(Math.min(MAX, Math.max(0, rest)) * 2) / 2;
+        if (top !== lastTop) {
+            lastTop = top;
+            node.style.setProperty("--fade-top", `${top}px`);
+        }
+        if (bottom !== lastBottom) {
+            lastBottom = bottom;
+            node.style.setProperty("--fade-bottom", `${bottom}px`);
+        }
+    };
+    const schedule = () => {
+        if (!raf) raf = requestAnimationFrame(update);
+    };
+    const ro = new ResizeObserver(schedule);
+    const mo = new MutationObserver(schedule);
+    ro.observe(node);
+    if (node.firstElementChild) ro.observe(node.firstElementChild);
+    mo.observe(node, { childList: true, subtree: true });
+    node.addEventListener("scroll", schedule, { passive: true });
+    update();
+    return () => {
+        if (raf) cancelAnimationFrame(raf);
+        ro.disconnect();
+        mo.disconnect();
+        node.removeEventListener("scroll", schedule);
     };
 }
 
@@ -82,14 +177,16 @@ const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t 
 // a bit further every frame, so the new wallpaper seeps through in growing, merging
 // blobs with soft edges until it fills the screen. The mask is tiny (W×H) and the browser
 // upscales it smoothly, which is what makes the edges look fluid.
-const MW = 96;
-const MH = 60;
+const MW = 64;
+const MH = 40;
 
 function fbm(w: number, h: number, seed: number) {
-    // value noise, three octaves
+    const iseed = (seed * 1000) | 0;
+    // fast integer hash for three-octave value noise (no Math.sin per sample)
     const rand = (x: number, y: number) => {
-        const n = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453;
-        return n - Math.floor(n);
+        let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(iseed, 1442695041);
+        n = Math.imul(n ^ (n >>> 13), 1274126177);
+        return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
     };
     const smooth = (t: number) => t * t * (3 - 2 * t);
     const noise = (x: number, y: number) => {
@@ -99,11 +196,14 @@ function fbm(w: number, h: number, seed: number) {
         return a + (b - a) * xf + (c - a) * yf + (a - b - c + d) * xf * yf;
     };
     const out = new Float32Array(w * h);
+    const scale = 96 / w; // keep the same visual blob frequency at smaller mask resolution
     for (let y = 0; y < h; y++) {
+        const sy = y * scale;
         for (let x = 0; x < w; x++) {
+            const sx = x * scale;
             let v = 0, amp = 0.55, f = 1 / 14;
             for (let o = 0; o < 3; o++) {
-                v += amp * noise(x * f, y * f);
+                v += amp * noise(sx * f, sy * f);
                 amp *= 0.5;
                 f *= 2;
             }
@@ -118,13 +218,15 @@ export function reveal(node: Element, { duration = 1100 } = {}) {
     const el = node as HTMLElement;
     const { innerWidth: w, innerHeight: h } = window;
     const { x, y } = origin ?? { x: w / 2, y: h / 2 };
+    const size = MW * MH;
     const noise = fbm(MW, MH, Math.random() * 1000);
     // where each mask cell starts to fill: mostly noise, nearer the click goes first
     const far = Math.hypot(Math.max(x, w - x), Math.max(y, h - y));
-    const start = new Float32Array(MW * MH);
+    const start = new Float32Array(size);
     for (let j = 0; j < MH; j++) {
+        const py = ((j + 0.5) / MH) * h - y;
         for (let i = 0; i < MW; i++) {
-            const d = Math.hypot(((i + 0.5) / MW) * w - x, ((j + 0.5) / MH) * h - y) / far;
+            const d = Math.hypot(((i + 0.5) / MW) * w - x, py) / far;
             start[j * MW + i] = 0.55 * noise[j * MW + i] + 0.45 * d;
         }
     }
@@ -133,24 +235,29 @@ export function reveal(node: Element, { duration = 1100 } = {}) {
     canvas.height = MH;
     const ctx = canvas.getContext("2d")!;
     const image = ctx.createImageData(MW, MH);
+    const data = image.data;
     const soft = 0.12;
+    const invSoft = 1 / soft;
+    let lastT = -1;
 
     const frame = (t: number) => {
+        if (t !== 0 && t !== 1 && Math.abs(t - lastT) < 0.008) return;
+        lastT = t;
         // threshold sweeps past the whole field (start values span roughly 0..1)
         const edge = -soft + t * (1 + 2 * soft);
-        const d = image.data;
-        for (let k = 0; k < MW * MH; k++) {
-            const a = Math.min(1, Math.max(0, (edge - start[k]) / soft));
-            d[k * 4 + 3] = Math.round(255 * a * a * (3 - 2 * a));
+        for (let k = 0; k < size; k++) {
+            let a = (edge - start[k]) * invSoft;
+            if (a < 0) a = 0;
+            else if (a > 1) a = 1;
+            data[k * 4 + 3] = (255 * a * a * (3 - 2 * a)) | 0;
         }
         ctx.putImageData(image, 0, 0);
-        const url = `url(${canvas.toDataURL()})`;
-        el.style.maskImage = url;
-        el.style.setProperty("-webkit-mask-image", url);
+        el.style.maskImage = `url(${canvas.toDataURL()})`;
     };
 
     el.style.zIndex = "1";
     el.style.maskSize = "100% 100%";
+    el.style.maskRepeat = "no-repeat";
     frame(0);
     return {
         duration: ms(duration),
@@ -159,7 +266,8 @@ export function reveal(node: Element, { duration = 1100 } = {}) {
             frame(t);
             if (t === 1) {
                 el.style.maskImage = "";
-                el.style.removeProperty("-webkit-mask-image");
+                el.style.maskSize = "";
+                el.style.maskRepeat = "";
                 el.style.zIndex = "";
             }
         },
@@ -202,10 +310,13 @@ export function recede(node: Element, { duration = 1100 } = {}) {
  */
 export async function morphPage(update: () => unknown) {
     if (!document.startViewTransition || still()) return update();
-    await document.startViewTransition(async () => {
+    const morph = document.startViewTransition(async () => {
         await update();
         await tick();
-    }).finished;
+    });
+    // a second change right after skips the first one's animation: nothing to report
+    morph.ready.catch(() => {});
+    await morph.finished;
 }
 
 // Stars → shimmer: the shimmer's stripes punch down from the top, one per shimmer stripe
@@ -217,39 +328,47 @@ export function drop(node: Element, { duration = 1000 } = {}) {
     const el = node as HTMLElement;
     const w = window.innerWidth;
     const count = Math.max(1, Math.round(w / STRIPE_TARGET));
-    const PX = 8; // mask pixels per stripe, keeps the stripe sides crisp
-    const MH2 = 120;
+    const PX = 4; // compact mask (4px/stripe × 48px high ≈ 5× fewer pixels than 8×120)
+    const MH2 = 48;
+    const cw = count * PX;
     const canvas = document.createElement("canvas");
-    canvas.width = count * PX;
+    canvas.width = cw;
     canvas.height = MH2;
     const ctx = canvas.getContext("2d")!;
-    const image = ctx.createImageData(canvas.width, MH2);
+    const image = ctx.createImageData(cw, MH2);
+    const data = image.data;
     const center = (count - 1) / 2;
     const maxDelay = Math.ceil(center) || 1;
     const fall = 0.55; // share of the duration one stripe takes to reach the bottom
     const soft = 0.18; // soft leading edge, share of the height
+    const invSoft = 1 / soft;
     const ease = (t: number) => 1 - Math.pow(1 - t, 3);
+    const delays = Array.from({ length: count }, (_, s) => (Math.abs(s - center) / maxDelay) * (1 - fall));
+    let lastT = -1;
 
     const frame = (t: number) => {
-        const d = image.data;
+        if (t !== 0 && t !== 1 && Math.abs(t - lastT) < 0.008) return;
+        lastT = t;
         for (let s = 0; s < count; s++) {
-            const delay = (Math.abs(s - center) / maxDelay) * (1 - fall);
-            const p = ease(Math.min(1, Math.max(0, (t - delay) / fall)));
+            const p = ease(Math.min(1, Math.max(0, (t - delays[s]) / fall)));
             const front = p * (1 + soft); // edge position, overshoots so it fully closes
+            const x0 = s * PX;
             for (let y = 0; y < MH2; y++) {
-                const a = Math.min(1, Math.max(0, (front - y / MH2) / soft));
-                const v = Math.round(255 * a);
-                for (let x = s * PX; x < (s + 1) * PX; x++) d[(y * canvas.width + x) * 4 + 3] = v;
+                let a = (front - y / MH2) * invSoft;
+                if (a < 0) a = 0;
+                else if (a > 1) a = 1;
+                const v = (255 * a) | 0;
+                let row = (y * cw + x0) * 4 + 3;
+                for (let k = 0; k < PX; k++, row += 4) data[row] = v;
             }
         }
         ctx.putImageData(image, 0, 0);
-        const url = `url(${canvas.toDataURL()})`;
-        el.style.maskImage = url;
-        el.style.setProperty("-webkit-mask-image", url);
+        el.style.maskImage = `url(${canvas.toDataURL()})`;
     };
 
     el.style.zIndex = "1";
     el.style.maskSize = "100% 100%";
+    el.style.maskRepeat = "no-repeat";
     frame(0);
     return {
         duration: ms(duration),
@@ -257,7 +376,8 @@ export function drop(node: Element, { duration = 1000 } = {}) {
             frame(t);
             if (t === 1) {
                 el.style.maskImage = "";
-                el.style.removeProperty("-webkit-mask-image");
+                el.style.maskSize = "";
+                el.style.maskRepeat = "";
                 el.style.zIndex = "";
             }
         },

@@ -62,8 +62,8 @@ function writeLs(key: string, value: string | null) {
 
 function saveMirror(kind: BrandImageKind, dataUrl: string | null) {
     const { mirrorKey, mirrorLimit } = KIND_CFG[kind];
-    if (dataUrl && dataUrl.length <= mirrorLimit) writeLs(mirrorKey, dataUrl);
-    else writeLs(mirrorKey, null);
+    const next = dataUrl && dataUrl.length <= mirrorLimit ? dataUrl : null;
+    if (readLs(mirrorKey) !== next) writeLs(mirrorKey, next);
 }
 
 const cachedSettings = loadCached();

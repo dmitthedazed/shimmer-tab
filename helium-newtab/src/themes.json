@@ -7,7 +7,7 @@
             "--background": "#000000",
             "--primary": "#ffffff",
             "--secondary": "#b4b4b4",
-            "--tertiary": "#8c8c8c",
+            "--tertiary": "#828282",
             "--white": "#000000",
             "--helium-blue": "#ffffff",
             "--helium-blue-hover": "#e0e0e0",
@@ -19,7 +19,8 @@
             "--stars-top": "#000000",
             "--stars-bottom": "#000000",
             "--star-color": "#ffffff"
-        }
+        },
+        "other": "white"
     },
     "white": {
         "name": "White",
@@ -29,7 +30,7 @@
             "--background": "#ffffff",
             "--primary": "#000000",
             "--secondary": "#4a4a4a",
-            "--tertiary": "#6a6a6a",
+            "--tertiary": "#757575",
             "--white": "#ffffff",
             "--helium-blue": "#000000",
             "--helium-blue-hover": "#2a2a2a",
@@ -41,7 +42,8 @@
             "--stars-top": "#ffffff",
             "--stars-bottom": "#dcdcdc",
             "--star-color": "#000000"
-        }
+        },
+        "other": "black"
     },
     "brave-night": {
         "name": "Brave Night",
@@ -52,7 +54,7 @@
             "--background": "#141418",
             "--primary": "#f4f4f5",
             "--secondary": "#a1a1aa",
-            "--tertiary": "#71717a",
+            "--tertiary": "#7f7f87",
             "--white": "#141418",
             "--helium-blue": "#fb542b",
             "--helium-blue-hover": "#ff6d45",
@@ -64,6 +66,24 @@
             "--stars-top": "#09090b",
             "--stars-bottom": "#27272a",
             "--star-color": "#f4f4f5"
+        },
+        "other": {
+            "--bg-surface": "#fff8f6",
+            "--background": "#fff8f6",
+            "--primary": "#231917",
+            "--secondary": "#534340",
+            "--tertiary": "#85736f",
+            "--white": "#ffffff",
+            "--helium-blue": "#904b3a",
+            "--helium-blue-hover": "#904b3a",
+            "--helium-blue-press": "#904b3a",
+            "--helium-elevated": "#904b3a",
+            "--tooltip-bg": "#f7e4e0",
+            "--bg-gradient-start": "#fff1ed",
+            "--bg-gradient-end": "#ffdad2",
+            "--stars-top": "#ffffff",
+            "--stars-bottom": "#ffdad2",
+            "--star-color": "#723425"
         }
     },
     "catppuccin-latte": {
@@ -75,7 +95,7 @@
             "--background": "#eff1f5",
             "--primary": "#4c4f69",
             "--secondary": "#5c5f77",
-            "--tertiary": "#7c7f93",
+            "--tertiary": "#686b81",
             "--white": "#eff1f5",
             "--helium-blue": "#8839ef",
             "--helium-blue-hover": "#7287fd",
@@ -87,7 +107,8 @@
             "--stars-top": "#dce0e8",
             "--stars-bottom": "#bcc0cc",
             "--star-color": "#4c4f69"
-        }
+        },
+        "other": "catppuccin-mocha"
     },
     "catppuccin-mocha": {
         "name": "Catppuccin Mocha",
@@ -98,7 +119,7 @@
             "--background": "#1e1e2e",
             "--primary": "#cdd6f4",
             "--secondary": "#bac2de",
-            "--tertiary": "#9399b2",
+            "--tertiary": "#8e94ad",
             "--white": "#1e1e2e",
             "--helium-blue": "#cba6f7",
             "--helium-blue-hover": "#b4befe",
@@ -110,7 +131,8 @@
             "--stars-top": "#11111b",
             "--stars-bottom": "#313244",
             "--star-color": "#f5e0dc"
-        }
+        },
+        "other": "catppuccin-latte"
     },
     "dracula": {
         "name": "Dracula",
@@ -121,7 +143,7 @@
             "--background": "#282a36",
             "--primary": "#f8f8f2",
             "--secondary": "#d6d8e5",
-            "--tertiary": "#6272a4",
+            "--tertiary": "#a5a7b4",
             "--white": "#282a36",
             "--helium-blue": "#bd93f9",
             "--helium-blue-hover": "#ff79c6",
@@ -133,6 +155,24 @@
             "--stars-top": "#191a21",
             "--stars-bottom": "#3b3f54",
             "--star-color": "#f8f8f2"
+        },
+        "other": {
+            "--bg-surface": "#fef7ff",
+            "--background": "#fef7ff",
+            "--primary": "#1d1a20",
+            "--secondary": "#4a454e",
+            "--tertiary": "#7b757f",
+            "--white": "#ffffff",
+            "--helium-blue": "#6b538c",
+            "--helium-blue-hover": "#6b538c",
+            "--helium-blue-press": "#6b538c",
+            "--helium-elevated": "#6b538c",
+            "--tooltip-bg": "#ede6ee",
+            "--bg-gradient-start": "#f9f1f9",
+            "--bg-gradient-end": "#eddcff",
+            "--stars-top": "#ffffff",
+            "--stars-bottom": "#eddcff",
+            "--star-color": "#523c73"
         }
     },
     "everforest-dark": {
@@ -144,7 +184,7 @@
             "--background": "#2d353b",
             "--primary": "#d3c6aa",
             "--secondary": "#c5b99e",
-            "--tertiary": "#859289",
+            "--tertiary": "#a59d89",
             "--white": "#2d353b",
             "--helium-blue": "#a7c080",
             "--helium-blue-hover": "#83c092",
@@ -156,6 +196,24 @@
             "--stars-top": "#232a2e",
             "--stars-bottom": "#3d484d",
             "--star-color": "#d3c6aa"
+        },
+        "other": {
+            "--bg-surface": "#fafaee",
+            "--background": "#fafaee",
+            "--primary": "#1a1c16",
+            "--secondary": "#45483d",
+            "--tertiary": "#75786c",
+            "--white": "#ffffff",
+            "--helium-blue": "#4e662a",
+            "--helium-blue-hover": "#4e662a",
+            "--helium-blue-press": "#4e662a",
+            "--helium-elevated": "#4e662a",
+            "--tooltip-bg": "#e8e9de",
+            "--bg-gradient-start": "#f4f4e9",
+            "--bg-gradient-end": "#cfeda1",
+            "--stars-top": "#ffffff",
+            "--stars-bottom": "#cfeda1",
+            "--star-color": "#374e14"
         }
     },
     "gruvbox-dark": {
@@ -167,7 +225,7 @@
             "--background": "#282828",
             "--primary": "#ebdbb2",
             "--secondary": "#d5c4a1",
-            "--tertiary": "#a89984",
+            "--tertiary": "#a5987f",
             "--white": "#282828",
             "--helium-blue": "#d79921",
             "--helium-blue-hover": "#fabd2f",
@@ -179,6 +237,24 @@
             "--stars-top": "#1d2021",
             "--stars-bottom": "#504945",
             "--star-color": "#fbf1c7"
+        },
+        "other": {
+            "--bg-surface": "#fff8f3",
+            "--background": "#fff8f3",
+            "--primary": "#201b13",
+            "--secondary": "#4e4539",
+            "--tertiary": "#807567",
+            "--white": "#ffffff",
+            "--helium-blue": "#7d570e",
+            "--helium-blue-hover": "#7d570e",
+            "--helium-blue-press": "#7d570e",
+            "--helium-elevated": "#7d570e",
+            "--tooltip-bg": "#f2e6da",
+            "--bg-gradient-start": "#fef2e5",
+            "--bg-gradient-end": "#ffdead",
+            "--stars-top": "#ffffff",
+            "--stars-bottom": "#ffdead",
+            "--star-color": "#604100"
         }
     },
     "kanagawa-wave": {
@@ -190,7 +266,7 @@
             "--background": "#1f1f28",
             "--primary": "#dcd7ba",
             "--secondary": "#c8c093",
-            "--tertiary": "#727169",
+            "--tertiary": "#999375",
             "--white": "#1f1f28",
             "--helium-blue": "#7e9cd8",
             "--helium-blue-hover": "#7fb4ca",
@@ -202,6 +278,24 @@
             "--stars-top": "#16161d",
             "--stars-bottom": "#2a2a37",
             "--star-color": "#dcd7ba"
+        },
+        "other": {
+            "--bg-surface": "#f9f9ff",
+            "--background": "#f9f9ff",
+            "--primary": "#1a1b20",
+            "--secondary": "#44474e",
+            "--tertiary": "#74777f",
+            "--white": "#ffffff",
+            "--helium-blue": "#435e91",
+            "--helium-blue-hover": "#435e91",
+            "--helium-blue-press": "#435e91",
+            "--helium-elevated": "#435e91",
+            "--tooltip-bg": "#e8e7ee",
+            "--bg-gradient-start": "#f3f3fa",
+            "--bg-gradient-end": "#d7e2ff",
+            "--stars-top": "#ffffff",
+            "--stars-bottom": "#d7e2ff",
+            "--star-color": "#2a4678"
         }
     },
     "nord": {
@@ -213,7 +307,7 @@
             "--background": "#2e3440",
             "--primary": "#eceff4",
             "--secondary": "#d8dee9",
-            "--tertiary": "#81a1c1",
+            "--tertiary": "#a8aeba",
             "--white": "#2e3440",
             "--helium-blue": "#88c0d0",
             "--helium-blue-hover": "#8fbcbb",
@@ -225,6 +319,24 @@
             "--stars-top": "#242933",
             "--stars-bottom": "#434c5e",
             "--star-color": "#e5e9f0"
+        },
+        "other": {
+            "--bg-surface": "#f5fafc",
+            "--background": "#f5fafc",
+            "--primary": "#171c1e",
+            "--secondary": "#3f484b",
+            "--tertiary": "#70797c",
+            "--white": "#ffffff",
+            "--helium-blue": "#00687a",
+            "--helium-blue-hover": "#00687a",
+            "--helium-blue-press": "#00687a",
+            "--helium-elevated": "#00687a",
+            "--tooltip-bg": "#e4e9eb",
+            "--bg-gradient-start": "#eff4f7",
+            "--bg-gradient-end": "#acecff",
+            "--stars-top": "#ffffff",
+            "--stars-bottom": "#acecff",
+            "--star-color": "#004e5c"
         }
     },
     "one-dark": {
@@ -236,7 +348,7 @@
             "--background": "#282c34",
             "--primary": "#abb2bf",
             "--secondary": "#9da5b4",
-            "--tertiary": "#6f7787",
+            "--tertiary": "#8e95a3",
             "--white": "#282c34",
             "--helium-blue": "#61afef",
             "--helium-blue-hover": "#56b6c2",
@@ -248,6 +360,24 @@
             "--stars-top": "#1b1f24",
             "--stars-bottom": "#323842",
             "--star-color": "#e6efff"
+        },
+        "other": {
+            "--bg-surface": "#f7f9ff",
+            "--background": "#f7f9ff",
+            "--primary": "#181c20",
+            "--secondary": "#42474e",
+            "--tertiary": "#72777f",
+            "--white": "#ffffff",
+            "--helium-blue": "#2e628c",
+            "--helium-blue-hover": "#2e628c",
+            "--helium-blue-press": "#2e628c",
+            "--helium-elevated": "#2e628c",
+            "--tooltip-bg": "#e6e8ee",
+            "--bg-gradient-start": "#f1f4f9",
+            "--bg-gradient-end": "#cde5ff",
+            "--stars-top": "#ffffff",
+            "--stars-bottom": "#cde5ff",
+            "--star-color": "#0b4a72"
         }
     },
     "rose-pine": {
@@ -259,7 +389,7 @@
             "--background": "#191724",
             "--primary": "#e0def4",
             "--secondary": "#c5c0df",
-            "--tertiary": "#908caa",
+            "--tertiary": "#9591ab",
             "--white": "#191724",
             "--helium-blue": "#c4a7e7",
             "--helium-blue-hover": "#ebbcba",
@@ -271,6 +401,24 @@
             "--stars-top": "#13111c",
             "--stars-bottom": "#312c49",
             "--star-color": "#f6c177"
+        },
+        "other": {
+            "--bg-surface": "#fff7ff",
+            "--background": "#fff7ff",
+            "--primary": "#1d1a20",
+            "--secondary": "#4a454e",
+            "--tertiary": "#7b757f",
+            "--white": "#ffffff",
+            "--helium-blue": "#6c538c",
+            "--helium-blue-hover": "#6c538c",
+            "--helium-blue-press": "#6c538c",
+            "--helium-elevated": "#6c538c",
+            "--tooltip-bg": "#ede6ee",
+            "--bg-gradient-start": "#f9f1f9",
+            "--bg-gradient-end": "#eedcff",
+            "--stars-top": "#ffffff",
+            "--stars-bottom": "#eedcff",
+            "--star-color": "#533b72"
         }
     },
     "solarized-dark": {
@@ -282,7 +430,7 @@
             "--background": "#002b36",
             "--primary": "#eee8d5",
             "--secondary": "#93a1a1",
-            "--tertiary": "#657b83",
+            "--tertiary": "#809293",
             "--white": "#002b36",
             "--helium-blue": "#268bd2",
             "--helium-blue-hover": "#2aa198",
@@ -294,6 +442,24 @@
             "--stars-top": "#001b24",
             "--stars-bottom": "#073642",
             "--star-color": "#fdf6e3"
+        },
+        "other": {
+            "--bg-surface": "#f4fbf9",
+            "--background": "#f4fbf9",
+            "--primary": "#161d1c",
+            "--secondary": "#3f4947",
+            "--tertiary": "#6f7977",
+            "--white": "#ffffff",
+            "--helium-blue": "#006a64",
+            "--helium-blue-hover": "#006a64",
+            "--helium-blue-press": "#006a64",
+            "--helium-elevated": "#006a64",
+            "--tooltip-bg": "#e3e9e8",
+            "--bg-gradient-start": "#eff5f3",
+            "--bg-gradient-end": "#9df2e8",
+            "--stars-top": "#ffffff",
+            "--stars-bottom": "#9df2e8",
+            "--star-color": "#00504b"
         }
     },
     "tokyo-night-storm": {
@@ -305,7 +471,7 @@
             "--background": "#24283b",
             "--primary": "#c0caf5",
             "--secondary": "#a9b1d6",
-            "--tertiary": "#737aa2",
+            "--tertiary": "#8990b1",
             "--white": "#1f2335",
             "--helium-blue": "#7aa2f7",
             "--helium-blue-hover": "#89ddff",
@@ -317,6 +483,24 @@
             "--stars-top": "#16161e",
             "--stars-bottom": "#292e42",
             "--star-color": "#c0caf5"
+        },
+        "other": {
+            "--bg-surface": "#faf9ff",
+            "--background": "#faf9ff",
+            "--primary": "#1a1b20",
+            "--secondary": "#44474f",
+            "--tertiary": "#757780",
+            "--white": "#ffffff",
+            "--helium-blue": "#455e91",
+            "--helium-blue-hover": "#455e91",
+            "--helium-blue-press": "#455e91",
+            "--helium-elevated": "#455e91",
+            "--tooltip-bg": "#e8e7ef",
+            "--bg-gradient-start": "#f3f3fa",
+            "--bg-gradient-end": "#d8e2ff",
+            "--stars-top": "#ffffff",
+            "--stars-bottom": "#d8e2ff",
+            "--star-color": "#2c4678"
         }
     }
 }

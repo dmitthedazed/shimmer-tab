@@ -1,23 +1,34 @@
+<script lang="ts" module>
+    import { pageFromHash, type Page } from "./settings/pages";
+
+    // where the panel was, for as long as this tab lives (it closes for "Size and position");
+    // a new tab starts on the first page
+    let last: Page = pageFromHash(location.hash) ?? "home";
+</script>
+
 <script lang="ts">
     import { t } from "./i18n";
-    import { untrack } from "svelte";
-    import { Text } from "@imput/helium-prism";
-    import { cubicOut } from "svelte/easing";
+    import { tick, untrack } from "svelte";
     import type { Settings } from "./storage.svelte";
     import type { WeatherProblem } from "./weather";
     import "./settings/settings.css";
-    import Segmented from "./Segmented.svelte";
 
-    import { ms, pop, still } from "./motion";
-    import LookTab from "./settings/LookTab.svelte";
-    import DataTab from "./settings/DataTab.svelte";
-    import SearchTab from "./settings/SearchTab.svelte";
-    import ShortcutsTab from "./settings/ShortcutsTab.svelte";
-    import WidgetsTab from "./settings/WidgetsTab.svelte";
+    import { easeOut, ms, panelPop, pop, scrollFade, still } from "./motion";
+    import type { ThemeSource } from "./settings/pages";
+    import Switch from "./settings/Switch.svelte";
+    import HomePage from "./settings/HomePage.svelte";
+    import PicturesPage from "./settings/PicturesPage.svelte";
+    import LogoPage from "./settings/LogoPage.svelte";
+    import SearchPage from "./settings/SearchPage.svelte";
+    import ShortcutsPage from "./settings/ShortcutsPage.svelte";
+    import ClockPage from "./settings/ClockPage.svelte";
+    import WeatherPage from "./settings/WeatherPage.svelte";
+    import LayoutPage from "./settings/LayoutPage.svelte";
+    import DataPage from "./settings/DataPage.svelte";
 
     type Props = {
         settings: Settings;
-        themeSource: "policy" | "own" | "no-access" | "no-policy" | null;
+        themeSource: ThemeSource;
         weatherIssue?: WeatherProblem;
         emphasize: () => void;
         glass?: boolean;
@@ -37,83 +48,107 @@
         replayIntro,
     }: Props = $props();
 
-    type Tab = "look" | "shortcuts" | "widgets" | "search" | "data";
-    const tabs: { value: Tab; label: string }[] = [
-        { value: "look", label: t("look") },
-        { value: "shortcuts", label: t("shortcuts") },
-        { value: "widgets", label: t("widgets") },
-        { value: "search", label: t("search") },
-        { value: "data", label: t("data") },
-    ];
+    const titles: Record<Page, string> = {
+        home: t("settings"),
+        pictures: t("pictures"),
+        logo: t("logo"),
+        search: t("search"),
+        shortcuts: t("shortcuts"),
+        clock: t("date_and_time"),
+        weather: t("weather"),
+        layout: t("layout_and_effects"),
+        data: t("backup_and_about"),
+    };
+    // pages of things that can be off carry the same switch as their row on the first page
+    const switches = {
+        logo: "logoShown",
+        search: "searchShown",
+        shortcuts: "shortcuts",
+        clock: "clock",
+        weather: "weather",
+    } as const;
 
-    let tab: Tab = $state(
-        (() => {
-            try {
-                const fromHash = location.hash.match(/^#settings-(\w+)/)?.[1] as Tab | undefined;
-                if (fromHash && tabs.some((t) => t.value === fromHash)) return fromHash;
-                return (localStorage.getItem("settings-tab") as Tab) || "look";
-            } catch {
-                return "look";
-            }
-        })(),
-    );
-
-    $effect(() => {
-        try {
-            localStorage.setItem("settings-tab", tab);
-        } catch {}
-    });
-
-    // simple shows the settings most people use; advanced all of them (a per-device preference)
-    let advanced = $state(
-        (() => {
-            try {
-                return localStorage.getItem("settings-advanced") === "1";
-            } catch {
-                return false;
-            }
-        })(),
-    );
-    $effect(() => {
-        try {
-            localStorage.setItem("settings-advanced", advanced ? "1" : "0");
-        } catch {}
-    });
+    let page: Page = $state(last);
+    const toggles = $derived(page in switches ? switches[page as keyof typeof switches] : null);
 
     let panel: HTMLElement | undefined = $state();
+    let body: HTMLElement | undefined = $state();
+    let homeScroll = 0;
+    // how far the scroll jumps with the switch: the page on its way out stays where it was seen
+    let jump = 0;
 
-    // tab switch morph: the body animates to the new content height while the new
-    // pane slides in from the side of the tab you moved to
+    async function go(to: Page) {
+        const from = page;
+        const scroll = body?.scrollTop ?? 0;
+        if (from === "home") homeScroll = scroll;
+        const top = to === "home" ? homeScroll : 0;
+        jump = top - scroll;
+        page = last = to;
+        await tick();
+        body?.scrollTo({ top, behavior: "instant" });
+        // the focus goes with it: to the way back, or back to the row it came from. A field that
+        // took it on its own (the city) keeps it
+        if (to !== "home" && document.activeElement?.matches(".panel .pane input")) return;
+        panel?.querySelector<HTMLElement>(to === "home" ? `[data-page="${from}"]` : ".back")?.focus({ preventScroll: true });
+    }
+
+    // page switch morph: the body animates to the new content height while the new page
+    // comes in from the side it lies on
     let contentH = $state(0);
     let morph = $state(false);
     $effect(() => {
         // only animate after the first layout, not on open
-        if (contentH && !untrack(() => morph)) requestAnimationFrame(() => (morph = true));
+        if (contentH && !untrack(() => morph)) {
+            const raf = requestAnimationFrame(() => (morph = true));
+            return () => cancelAnimationFrame(raf);
+        }
     });
 
-    // Prism-style swap (like its CopyIcon/Tooltip): the old pane shrinks and fades out
-    // while the new one grows in, 0.2s ease, while the body eases to the new height
-    function swapIn(_node: Element) {
+    // the first page lies to the left of all the others
+    const side = (of: Page) => (of === "home" ? -1 : 1);
+
+    function swapIn(_node: Element, of: Page) {
         if (!morph || still()) return { duration: 0 };
         return {
-            duration: ms(200),
-            easing: cubicOut,
-            css: (e: number) => {
-                return `opacity: ${e}; transform: scale(${0.96 + 0.04 * e});`;
-            },
+            duration: ms(220),
+            easing: easeOut,
+            css: (e: number) => `opacity: ${e}; transform: translate3d(${(side(of) * 18 * (1 - e)).toFixed(2)}px, 0, 0);`,
         };
     }
 
-    function swapOut(_node: Element) {
+    function swapOut(_node: Element, of: Page) {
         if (!morph || still()) return { duration: 0 };
         return {
-            duration: ms(150),
-            easing: cubicOut,
-            css: (e: number) => {
-                // out of the flow so the new pane takes its place right away
-                return `position: absolute; inset: var(--gap-1) var(--gap-4) auto; opacity: ${e}; transform: scale(${0.96 + 0.04 * e});`;
-            },
+            duration: ms(130),
+            easing: easeOut,
+            // out of the flow so the new page takes its place right away
+            css: (e: number) =>
+                `position: absolute; inset: ${jump}px var(--gap-4) auto; opacity: ${e}; transform: translate3d(${(side(of) * 14 * (1 - e)).toFixed(2)}px, 0, 0);`,
         };
+    }
+
+    function titleIn(_node: Element, of: Page) {
+        if (!morph || still()) return { duration: 0 };
+        return {
+            duration: ms(200),
+            easing: easeOut,
+            css: (e: number) => `opacity: ${e}; transform: translate3d(${(side(of) * 10 * (1 - e)).toFixed(2)}px, 0, 0);`,
+        };
+    }
+
+    function titleOut(_node: Element, of: Page) {
+        if (!morph || still()) return { duration: 0 };
+        return {
+            duration: ms(110),
+            easing: easeOut,
+            css: (e: number) => `opacity: ${e}; transform: translate3d(${(side(of) * -8 * (1 - e)).toFixed(2)}px, 0, 0);`,
+        };
+    }
+
+    function closeWithFocus() {
+        const gear = document.querySelector<HTMLElement>(".corner [aria-expanded]");
+        onclose();
+        queueMicrotask(() => gear?.focus({ preventScroll: true }));
     }
 
     function onPointerDown(e: PointerEvent) {
@@ -123,7 +158,12 @@
 </script>
 
 <svelte:window
-    onkeydown={(e) => e.key === "Escape" && onclose()}
+    onkeydown={(e) => {
+        if (e.key === "Escape" && !e.defaultPrevented) {
+            e.preventDefault();
+            closeWithFocus();
+        }
+    }}
     onpointerdown={onPointerDown}
 />
 
@@ -131,44 +171,55 @@
     bind:this={panel}
     class={["panel", glass && "glass"]}
     aria-label={t("settings")}
-    transition:pop|global
+    transition:panelPop|global
 >
     <header>
-        <Text variant="subheading">{t("settings")}</Text>
-        <Segmented
-            small
-            label={t("settings_mode")}
-            options={[
-                { value: "simple", label: t("simple") },
-                { value: "advanced", label: t("advanced") },
-            ]}
-            bind:value={() => (advanced ? "advanced" : "simple"), (v) => (advanced = v === "advanced")}
-        />
+        {#if page !== "home"}
+            <button type="button" class="back" aria-label={t("back")} title={t("back")} onclick={() => go("home")} transition:pop={{ from: 0.72, duration: 180 }}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6l6 6" /></svg>
+            </button>
+        {/if}
+        <div class="title-slot">
+            {#key page}
+                <h4 in:titleIn={page} out:titleOut={page}>{titles[page]}</h4>
+            {/key}
+        </div>
+        {#if toggles}
+            <div class="header-switch" transition:pop={{ from: 0.85, duration: 180 }}>
+                {#key toggles}
+                    <Switch bind:checked={settings[toggles]} label={titles[page]} onchange={emphasize} />
+                {/key}
+            </div>
+        {/if}
     </header>
 
-    <div class="body" style:height={contentH ? `${contentH}px` : undefined} class:morph>
+    <div bind:this={body} {@attach scrollFade} class="body" style:height={contentH ? `${contentH}px` : undefined} class:morph>
         <div class="content" bind:clientHeight={contentH}>
-        {#key tab}
-        <div class="pane" in:swapIn out:swapOut>
-        {#if tab === "look"}
-            <LookTab bind:settings {themeSource} {emphasize} {advanced} {replayIntro} />
-        {:else if tab === "shortcuts"}
-            <ShortcutsTab bind:settings {emphasize} {onclose} {onaddshortcuts} {advanced} />
-        {:else if tab === "widgets"}
-            <WidgetsTab bind:settings {emphasize} {advanced} {weatherIssue} />
-        {:else if tab === "data"}
-            <DataTab bind:settings {emphasize} />
+        {#key page}
+        <div class="pane" in:swapIn={page} out:swapOut={page}>
+        {#if page === "home"}
+            <HomePage bind:settings {themeSource} {weatherIssue} {emphasize} {go} />
+        {:else if page === "pictures"}
+            <PicturesPage bind:settings {emphasize} />
+        {:else if page === "logo"}
+            <LogoPage bind:settings {emphasize} />
+        {:else if page === "search"}
+            <SearchPage bind:settings {emphasize} />
+        {:else if page === "shortcuts"}
+            <ShortcutsPage bind:settings {emphasize} {onclose} {onaddshortcuts} />
+        {:else if page === "clock"}
+            <ClockPage bind:settings {emphasize} />
+        {:else if page === "weather"}
+            <WeatherPage bind:settings {emphasize} {weatherIssue} />
+        {:else if page === "layout"}
+            <LayoutPage bind:settings {emphasize} {replayIntro} />
         {:else}
-            <SearchTab bind:settings {emphasize} {advanced} />
+            <DataPage bind:settings {emphasize} />
         {/if}
         </div>
         {/key}
         </div>
     </div>
-
-    <footer>
-        <Segmented options={tabs} bind:value={tab} label={t("settings_section")} />
-    </footer>
 </aside>
 
 <style>
@@ -186,55 +237,60 @@
         /* like Prism's tooltip: the corner pointing at the button is the sharp one */
         border-bottom-right-radius: 6px;
         background: var(--background);
-        outline: 1.5px solid var(--helium-elevated-10);
+        outline: 1.5px solid var(--surface-edge);
         outline-offset: -1.5px;
-        box-shadow: 4px 4px 24px 0 var(--tooltip-shadow);
+        box-shadow: var(--surface-shadow-glass);
         transform-origin: bottom right;
     }
 
     /* the glass goes on the panel itself; per-child backdrop filters escape rounded clips */
     .panel.glass {
-        background: color-mix(in srgb, var(--background) 80%, transparent);
-        backdrop-filter: var(--glass-filter) blur(12px);
+        background: var(--surface-glass-bg);
+        backdrop-filter: var(--glass-filter);
     }
 
-    :global(:root[data-fx="performance"]) .panel.glass {
-        background: color-mix(in srgb, var(--background) 92%, transparent);
-        backdrop-filter: none;
-    }
-
-    /* Beauty is where the see-through look wins over the plain one */
-    :global(:root[data-fx="beauty"]) .panel.glass {
-        background: color-mix(in srgb, var(--background) 62%, transparent);
-    }
-
-    /* title and the Simple/Advanced switch share one row */
     header {
         display: flex;
-        flex-wrap: wrap;
+        flex: none;
         align-items: center;
-        justify-content: space-between;
         gap: var(--gap-2);
-        padding: var(--gap-3) var(--gap-3) var(--gap-2) var(--gap-4);
+        height: 60px;
+        /* the switch lines up with the ones in the rows */
+        padding: 0 34px 0 var(--gap-4);
+    }
+
+    .title-slot {
+        display: grid;
+        flex: 1;
+        min-width: 0;
+        align-items: center;
+    }
+
+    h4 {
+        grid-area: 1 / 1;
+        min-width: 0;
+        overflow: hidden;
+        font-size: 18px;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .header-switch {
+        display: flex;
         flex: none;
+        align-items: center;
     }
 
-    footer {
-        flex: none;
-        padding: var(--gap-3) var(--gap-4) var(--gap-4);
-        container-type: inline-size;
-    }
-
-    /* tabs as wide as their names, so longer ones fit on a phone-narrow panel */
-    footer :global(.segmented button) {
-        flex: 1 1 auto;
-    }
-
-    @container (max-width: 340px) {
-        footer :global(.segmented button) {
-            padding-inline: 4px;
-            font-size: 13px;
-        }
+    .back {
+        justify-content: center;
+        width: 34px;
+        height: 34px;
+        min-height: 0;
+        margin-left: -6px;
+        padding: 0 !important;
+        border-radius: 50%;
     }
 
     /* the panel is 100vw - 32px wide up to 400px: below 365px the small segmented controls
@@ -246,32 +302,32 @@
         }
     }
 
-    header :global(h4) {
-        margin: 0;
-        font-size: 18px;
-        font-weight: 600;
-    }
-
     .body {
         flex: 0 1 auto;
         min-height: 0;
         overflow-x: hidden;
         overflow-y: auto;
+        overscroll-behavior: contain;
     }
 
     .body.morph {
-        transition: height calc(0.2s * var(--motion, 1)) ease;
+        transition: height calc(0.22s * var(--motion, 1)) var(--ease-out);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .body.morph {
+            transition: none;
+        }
     }
 
     .content {
         position: relative;
-        padding: var(--gap-1) var(--gap-4) var(--gap-4);
+        padding: 0 var(--gap-4) var(--gap-4);
     }
 
     .pane {
-        transform-origin: top center;
         display: flex;
         flex-direction: column;
-        gap: var(--gap-4);
+        gap: 16px;
     }
 </style>

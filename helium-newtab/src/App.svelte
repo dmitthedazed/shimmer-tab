@@ -1,38 +1,37 @@
 <script lang="ts">
     import { t } from "./i18n";
     import { onMount, tick } from "svelte";
-    import { drop, morphPage, ms, pop, recede, reveal, setMotionSpeed, still } from "./motion";
+    import { undo } from "./undo.svelte";
+    import { drop, menuPop, morphPage, ms, panelPop, pop, recede, reveal, scrollFade, setMotionSpeed, still } from "./motion";
     import { forceScheme, type Forced } from "./scheme.svelte";
     import { hasOrigin, perms } from "./permissions.svelte";
     import {
         Button,
         GradientShimmer,
         Input,
+        IconCheck,
         IconSearch,
-        Tooltip,
+        IconX,
         IconBang,
     } from "@imput/helium-prism";
     import { engineOrigin, ENGINES, searchUrl, suggestEndpoint, suggestions } from "./engines";
     import { hasBang, resolveBang, resolveBangAsync, setCustomBangs, suggestBangs } from "./bangs.svelte";
-    import { answer } from "./calc";
+    import type { Answer } from "./calc";
     import { openInternal } from "./open";
     import BrowserLogo from "./brand/BrowserLogo.svelte";
     import { applyFavicon, brandState, initBrand, syncBrandState } from "./brand/customBrand.svelte";
     import { focusRequested } from "./focus";
     import { findPlaces, forget, goTo, hasPlaces, shortUrl, type Place } from "./places";
-    import Stars from "./Stars.svelte";
-    import WeatherBg, { skyFor, type Sky } from "./WeatherBg.svelte";
+    import { isNewYearSeason } from "./season";
+    import { skyFor, type Sky } from "./sky";
     import ImageBg from "./ImageBg.svelte";
-    import UpdateNotice from "./UpdateNotice.svelte";
-    import UndoToast from "./UndoToast.svelte";
     import { checkLatest, dismiss, fromZip, updatedNotice, type Notice } from "./updates";
     import { watchFrames } from "./perf";
     import { adjust, lookAt, wallpaper } from "./wallpaper.svelte";
     import Shortcuts from "./Shortcuts.svelte";
     import FolderTabs from "./FolderTabs.svelte";
     import EngineIcon from "./EngineIcon.svelte";
-    import EngineMenu from "./EngineMenu.svelte";
-    import { THEMES, themeOf } from "./themes";
+    import { inScheme, THEMES, themeOf } from "./themes";
     import SiteIcon from "./SiteIcon.svelte";
     import WeatherIcon from "./WeatherIcon.svelte";
     import { describe, getWeather, peekWeather, weatherProblem, type Weather, type WeatherProblem } from "./weather";
@@ -52,7 +51,6 @@
         applyBrowserTheme,
         applySeedTheme,
         applyTheme,
-        setPictureAccent,
         pictureSeed,
         hasFileAccess,
         clearBrowserTheme,
@@ -88,11 +86,33 @@
 
     const emphasize = () => shimmer?.emphasize();
 
-    // panels load on first use, not with every new tab; hovering the corner fetches ahead
+    // panels and optional widgets load on first use, not with every new tab; hovering the corner fetches ahead
     let settingsView: Promise<typeof import("./Settings.svelte")> | undefined;
     let addView: Promise<typeof import("./AddShortcuts.svelte")> | undefined;
+    let starsView: Promise<typeof import("./Stars.svelte")> | undefined;
+    let weatherBgView: Promise<typeof import("./WeatherBg.svelte")> | undefined;
+    let snowView: Promise<typeof import("./Snow.svelte")> | undefined;
+    let snowCapView: Promise<typeof import("./SnowCap.svelte")> | undefined;
+    let weatherPopoverView: Promise<typeof import("./WeatherPopover.svelte")> | undefined;
+    let engineMenuView: Promise<typeof import("./EngineMenu.svelte")> | undefined;
+    let noticeView: Promise<typeof import("./UpdateNotice.svelte")> | undefined;
+    let undoToastView: Promise<typeof import("./UndoToast.svelte")> | undefined;
+    let calcMod: ((q: string) => Answer | null) | null = $state.raw(null);
+    let calcLoading: Promise<void> | undefined;
     const loadSettings = () => (settingsView ??= import("./Settings.svelte"));
     const loadAdd = () => (addView ??= import("./AddShortcuts.svelte"));
+    const loadStars = () => (starsView ??= import("./Stars.svelte"));
+    const loadWeatherBg = () => (weatherBgView ??= import("./WeatherBg.svelte"));
+    const loadSnow = () => (snowView ??= import("./Snow.svelte"));
+    const loadSnowCap = () => (snowCapView ??= import("./SnowCap.svelte"));
+    const loadWeatherPopover = () => (weatherPopoverView ??= import("./WeatherPopover.svelte"));
+    const loadEngineMenu = () => (engineMenuView ??= import("./EngineMenu.svelte"));
+    const loadNotice = () => (noticeView ??= import("./UpdateNotice.svelte"));
+    const loadUndoToast = () => (undoToastView ??= import("./UndoToast.svelte"));
+    const ensureCalc = () => {
+        if (calcMod || calcLoading) return;
+        calcLoading = import("./calc").then((m) => void (calcMod = m.answer));
+    };
 
 
     // picked once per tab
@@ -117,17 +137,21 @@
     const mode: Forced = $derived(
         look ? (look.light ? "light" : "dark") : bg === "stars" || bg === "weather" ? "dark" : (themeOf(settings.theme)?.scheme ?? null),
     );
-    // a ready palette, unless the wallpaper calls for the other scheme (a light one on the stars)
+    // One source of colors at a time: the picture's (when asked to), else the chosen theme, in the
+    // scheme the wallpaper calls for, else the browser's, else Helium's own.
     const theme = $derived.by(() => {
         const picked = themeOf(settings.theme);
-        return picked && picked.scheme === mode ? picked : null;
+        if (!picked || (bg === "image" && settings.pictureColors)) return null;
+        return inScheme(picked, mode ?? picked.scheme);
     });
     const root = document.documentElement;
     const picture = (on: typeof look) => {
         root.toggleAttribute("data-picture", !!on);
+        // what sits right on a picture or the sky takes no color from the theme (lock.css)
+        root.toggleAttribute("data-over", !!on || bg === "weather");
         root.style.setProperty("--halo", String(on?.halo ?? 0));
     };
-    // Effects slider (Settings → Look), read by lock.css; set now so the first paint has it
+    // Effects (Settings → Layout and effects), read by lock.css; set now so the first paint has it
     root.dataset.fx = settings.effects;
     $effect(() => {
         root.dataset.fx = settings.effects;
@@ -136,8 +160,8 @@
     const black = () => root.toggleAttribute("data-black", theme === THEMES.black);
     black();
     $effect(() => void black());
-    // animation speed (Settings → Look → Effects), also before the wallpaper mounts; its
-    // slider is hidden in Speed, so there the moving wallpapers keep their own pace
+    // animation speed (Settings → Layout and effects), also before the wallpaper mounts; its
+    // choice is hidden in Speed, so there the moving wallpapers keep their own pace
     const motionSpeed = () => (settings.effects === "performance" ? 1 : settings.animSpeed);
     setMotionSpeed(motionSpeed());
     $effect(() => setMotionSpeed(motionSpeed()));
@@ -160,7 +184,7 @@
             // a new picture may flip the scheme: ease that too
             forceScheme(next, ms(switching ? 1100 : 600));
             picture(nextLook);
-            if (!theme && settings.browserTheme && refreshBrowserTheme()) themeVersion++;
+            if (!theme && refreshBrowserTheme()) themeVersion++;
         };
         // a frame later, so the outgoing wallpaper has captured its own colors first
         if (switching) requestAnimationFrame(apply);
@@ -175,7 +199,7 @@
     });
 
     // A device that can't keep up with the effects is moved to Speed once (perf.ts), unless
-    // the Effects slider was set by hand; a notice says so and can undo it. Frames are timed
+    // Effects were set by hand; a notice says so and can undo it. Frames are timed
     // once per tab, on the page itself (not over the settings or a sky preview).
     let framesTimed = false;
     $effect(() => {
@@ -217,15 +241,29 @@
             ".shell > :not(.below), .below .divider, .strip > *, .shortcuts > *, .datetime > *",
         );
     let before = new Map<HTMLElement, DOMRect>();
+    let prevAlign = settings.align;
+    let prevValign = settings.valign;
+    let posChanged = false;
     $effect.pre(() => {
-        settings.align;
-        settings.valign;
+        const nextAlign = settings.align;
+        const nextValign = settings.valign;
+        if (nextAlign === prevAlign && nextValign === prevValign) {
+            posChanged = false;
+            return;
+        }
+        prevAlign = nextAlign;
+        prevValign = nextValign;
+        posChanged = true;
+        if (still()) {
+            before.clear();
+            return;
+        }
         before = new Map([...movers()].map((el) => [el, el.getBoundingClientRect()]));
     });
     $effect(() => {
-        settings.align;
-        settings.valign;
-        if (still()) return;
+        void settings.align;
+        void settings.valign;
+        if (!posChanged || still() || !before.size) return;
         for (const [el, was] of before) {
             const now = el.getBoundingClientRect();
             const dx = was.left - now.left;
@@ -237,6 +275,7 @@
                 composite: "add",
             });
         }
+        before.clear();
     });
 
     // #sky-rain or #sky-snow-13 shows that sky (at that hour) right away: for trying
@@ -257,6 +296,11 @@
         bg === "stars" && settings.intro && settings.effects !== "performance" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let entrance = $state(starsEntrance);
     let arrived = $state(!starsEntrance);
+    // snow around New Year; not among the stars, and the weather wallpaper has its own
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const snowing = $derived(
+        settings.snow && !settings.quiet && settings.effects !== "performance" && !reducedMotion && bg !== "stars" && bg !== "weather" && isNewYearSeason(now),
+    );
     let arriveTimer = starsEntrance ? setTimeout(() => arrive(), ms(1000)) : undefined; // never stay hidden
     function arrive() {
         clearTimeout(arriveTimer);
@@ -266,7 +310,7 @@
         if (introRun) for (const p of document.querySelectorAll(".greeting p")) for (const a of p.getAnimations()) a.play();
     }
 
-    // Settings → Effects → Play intro: the whole entrance once more, at the chosen speed.
+    // Settings → Layout and effects → Play intro: the whole entrance once more, at the chosen speed.
     // The wallpaper is remounted with its intro forced on for that one mount, and the page
     // hides and rises in again as it would after the warp: once the stars brake (Stars
     // onintro), as the shimmer's stripes come in, or after a beat on the other wallpapers.
@@ -343,20 +387,13 @@
         }
         const seed = pictureUrl ? await pictureSeed(pictureUrl) : null;
         if (run !== themeRun) return;
-        if (!settings.browserTheme) {
+        if (seed || !settings.browserTheme) {
             themeSource = null;
-            // no browser colors: the picture's palette is the whole theme; a picture with
-            // no color of its own (gray, black and white) leaves the default colors
-            if (seed) {
-                await setPictureAccent(null);
-                if (await applySeedTheme(seed)) themeVersion++;
-            } else if (clearBrowserTheme()) themeVersion++;
+            if (seed ? await applySeedTheme(seed) : clearBrowserTheme()) themeVersion++;
             return;
         }
         const result = await applyBrowserTheme(settings.themeColor);
         if (run !== themeRun) return;
-        // with browser colors on, the picture lends just the accent
-        if (await setPictureAccent(seed)) themeVersion++;
         themeSource = result
             ? result.fromPolicy
                 ? "policy"
@@ -369,20 +406,37 @@
 
     onMount(() => {
         void initBrand();
+        let sweepTimer: ReturnType<typeof setTimeout> | undefined;
+        let sweepIdle = 0;
+        let weatherIdle = 0;
+        let gone = false;
+        if (settings.weather || settings.background === "weather") {
+            weatherIdle = requestIdleCallback(() => {
+                if (!gone && settings.weather) void loadWeatherPopover();
+            });
+        }
         load().then((s) => {
+            if (gone) return;
             settings = s;
             ready = true;
+            if (s.weather && !weatherPopoverView) void loadWeatherPopover();
             // uploaded icons no shortcut uses any more, once the page has settled
-            setTimeout(() => requestIdleCallback(() => sweepIcons(iconIds(settings.links))), 5000);
+            sweepTimer = setTimeout(() => {
+                sweepIdle = requestIdleCallback(() => sweepIcons(iconIds(settings.links)));
+            }, 5000);
         });
         const onVisible = () => {
             if (document.visibilityState !== "visible") return;
             now = new Date();
-            syncTheme();
+            if (theme || pictureUrl || settings.browserTheme) syncTheme();
         };
         document.addEventListener("visibilitychange", onVisible);
         const offScheme = onSchemeChange(syncTheme);
         return () => {
+            gone = true;
+            clearTimeout(sweepTimer);
+            if (sweepIdle) cancelIdleCallback(sweepIdle);
+            if (weatherIdle) cancelIdleCallback(weatherIdle);
             offScheme();
             document.removeEventListener("visibilitychange", onVisible);
         };
@@ -397,46 +451,64 @@
     const IDLE_MS = 6000;
     let idle = $state(false);
     let idleTimer: number | undefined;
+    let lastWake = 0;
     const busy = () =>
         !!query ||
         !!document.activeElement?.closest(".search") ||
         settingsOpen ||
         addingShortcuts ||
         document.visibilityState !== "visible";
-    const wake = () => {
+    const wake = (force = false) => {
+        const ts = performance.now();
+        if (!force && !idle && ts - lastWake < 500) return;
+        lastWake = ts;
         idle = false;
         window.clearTimeout(idleTimer);
+        if (document.visibilityState !== "visible") return;
         idleTimer = window.setTimeout(sleep, IDLE_MS);
     };
     // if still busy, check again later instead of fading in the middle of typing
     const sleep = () => {
+        if (document.visibilityState !== "visible") return;
         if (busy()) idleTimer = window.setTimeout(sleep, IDLE_MS);
         else idle = true;
     };
     $effect(() => {
         if (!settings.idleFade) return;
+        const onInput = () => wake(false);
+        const onVis = () => wake(true);
         const events = ["pointermove", "pointerdown", "wheel", "keydown"] as const;
-        for (const e of events) window.addEventListener(e, wake, { passive: true });
-        document.addEventListener("visibilitychange", wake);
-        wake();
+        for (const e of events) window.addEventListener(e, onInput, { passive: true });
+        document.addEventListener("visibilitychange", onVis);
+        wake(true);
         return () => {
-            for (const e of events) window.removeEventListener(e, wake);
-            document.removeEventListener("visibilitychange", wake);
+            for (const e of events) window.removeEventListener(e, onInput);
+            document.removeEventListener("visibilitychange", onVis);
             window.clearTimeout(idleTimer);
             idle = false;
         };
     });
 
-    // the clock wakes up when its text changes: on the second, or only on the minute
+    // the clock wakes up when its text changes: on the second, or only on the minute,
+    // and rests while the tab is hidden
     $effect(() => {
         const step = settings.seconds ? 1000 : 60000;
         let t: ReturnType<typeof setTimeout>;
         const tick = () => {
+            if (document.hidden) return;
             now = new Date();
             t = setTimeout(tick, step - (Date.now() % step));
         };
-        tick();
-        return () => clearTimeout(t);
+        const onVis = () => {
+            clearTimeout(t);
+            if (!document.hidden) tick();
+        };
+        document.addEventListener("visibilitychange", onVis);
+        if (!document.hidden) tick();
+        return () => {
+            clearTimeout(t);
+            document.removeEventListener("visibilitychange", onVis);
+        };
     });
 
     $effect(() => {
@@ -546,8 +618,13 @@
         return true;
     }
 
-    // a bang always wins over an answer; Enter copies the answer instead of searching
-    const result = $derived(settings.answers && !keyword && !hasBang(asked) ? answer(asked) : null);
+    // a bang always wins over an answer; Enter copies the answer instead of searching.
+    // calc.ts loads on demand once the query contains a digit.
+    const wantsCalc = $derived(settings.answers && !keyword && !hasBang(asked) && /\d/.test(asked));
+    $effect(() => {
+        if (wantsCalc) ensureCalc();
+    });
+    const result = $derived(wantsCalc && calcMod ? calcMod(asked) : null);
     let copied = $state("");
 
     // Type-to-search: a printable key pressed anywhere outside a text field moves focus
@@ -599,7 +676,7 @@
         const text = asked.trim();
         const engine = settings.engine;
         const endpoint = suggestEndpoint(engine);
-        if (!settings.suggestions || !endpoint || !text || keyword || bangPrefix !== null) {
+        if (!settings.suggestions || !endpoint || !text || keyword || bangPrefix !== null || result) {
             suggested = [];
             return;
         }
@@ -663,18 +740,27 @@
 
     // The list ends inside the window wherever the search bar sits, and scrolls past that.
     function fitWindow(list: HTMLElement) {
+        let raf = 0;
         const fit = () => {
+            raf = 0;
             const bar = list.parentElement!.getBoundingClientRect();
             const room = settings.valign === "bottom" ? bar.top : window.innerHeight - bar.bottom;
             list.style.maxHeight = `${Math.max(96, room - 24)}px`;
         };
-        fit();
+        const onResize = () => {
+            if (!raf) raf = requestAnimationFrame(fit);
+        };
+        $effect(() => {
+            void settings.valign;
+            fit();
+        });
         // once more when the page has finished moving into place
         const settle = setTimeout(fit, 700);
-        window.addEventListener("resize", fit);
+        window.addEventListener("resize", onResize, { passive: true });
         return () => {
+            if (raf) cancelAnimationFrame(raf);
             clearTimeout(settle);
-            window.removeEventListener("resize", fit);
+            window.removeEventListener("resize", onResize);
         };
     }
 
@@ -731,6 +817,7 @@
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
                 bangIndex = (bangIndex + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
+                tick().then(() => document.querySelector(`#bang-opt-${bangIndex}`)?.scrollIntoView({ block: "nearest" }));
                 return;
             }
             if (e.key === "Tab" || (e.key === "Enter" && bangPrefix)) {
@@ -853,16 +940,15 @@
     }
 
 
-    /** Prism's tooltip opens to the right of the cursor, wherever the window ends: move it back in */
-    function keepTipInWindow(el: HTMLElement) {
-        const fit = () =>
-            requestAnimationFrame(() => {
-                const tip = el.querySelector<HTMLElement>("[popover]");
-                if (tip) tip.style.translate = `${Math.min(0, innerWidth - tip.offsetLeft - tip.offsetWidth)}px 0`;
-            });
-        const events = ["pointerenter", "pointermove", "focusin"];
-        for (const name of events) el.addEventListener(name, fit);
-        return () => events.forEach((name) => el.removeEventListener(name, fit));
+    // a clear button only while typing; also leaves keyword mode if the field is empty
+    const hasSearchText = $derived(!!query || !!keyword);
+    function clearSearch() {
+        query = "";
+        keyword = null;
+        typed = null;
+        sugDismissed = null;
+        bangDismissed = "";
+        searchInput?.focus();
     }
 </script>
 
@@ -871,7 +957,7 @@
 
 {#key bg}
     <div
-        class={["bg-layer", glLost && bg === "shimmer" && "gl-lost"]}
+        class={["bg-layer", bgSwitched && "switched", bg === "stars" && "bg-stars", bg === "weather" && "bg-weather", glLost && bg === "shimmer" && "gl-lost"]}
         {@attach watchGl}
         in:enter
         out:recede
@@ -888,52 +974,66 @@
             {/key}
         {:else if bg === "stars"}
             {#key introRun}
-                <Stars
-                    still={settings.effects === "performance"}
-                    intro={starsEntrance && !bgSwitched}
-                    replay={replaying}
-                    onintro={arrive}
-                />
+                {#await loadStars() then { default: Stars }}
+                    <Stars
+                        still={settings.effects === "performance"}
+                        intro={starsEntrance && !bgSwitched}
+                        replay={replaying}
+                        onintro={arrive}
+                    />
+                {/await}
             {/key}
         {:else if bg === "image"}
-            <ImageBg blur={settings.imageBlur} {veil} picture={settings.pictureColors} play={settings.effects !== "performance"} />
+            <ImageBg blur={settings.imageBlur} {veil} play={settings.effects !== "performance"} />
         {:else if bg === "weather"}
-            <WeatherBg
-                sky={skyPreview?.sky ?? (forecast ? skyFor(forecast.code) : "clear")}
-                hour={skyPreview?.hour ?? forecast?.hour}
-                brisk={!!skyPreview}
-                fps={{ performance: 12, balanced: 24, beauty: 30 }[settings.effects]}
-                fine={settings.effects === "beauty"}
-            />
+            {#await loadWeatherBg() then { default: WeatherBg }}
+                <WeatherBg
+                    sky={skyPreview?.sky ?? (forecast ? skyFor(forecast.code) : "clear")}
+                    hour={skyPreview?.hour ?? forecast?.hour}
+                    brisk={!!skyPreview}
+                    fps={{ performance: 0, balanced: 24, beauty: 30 }[settings.effects]}
+                    fine={settings.effects === "beauty"}
+                />
+            {/await}
         {/if}
     </div>
 {/key}
 
+{#if snowing && arrived}
+    {#await loadSnow() then { default: Snow }}
+        <Snow pale={bg === "none"} fps={settings.effects === "beauty" ? 30 : 24} />
+    {/await}
+{/if}
+
 <!-- one at a time: an update first, then the switch to Speed -->
 {#if notice && !settings.quiet && !settingsOpen}
-    <UpdateNotice
-        {notice}
-        ondismiss={() => {
-            dismiss(notice!);
-            notice = null;
-        }}
-    />
+    {#await loadNotice() then { default: UpdateNotice }}
+        <UpdateNotice
+            {notice}
+            ondismiss={() => {
+                dismiss(notice!);
+                notice = null;
+            }}
+        />
+    {/await}
 {:else if speedNotice && !settings.quiet && !settingsOpen}
-    <UpdateNotice
-        notice={{ kind: "speed" }}
-        ondismiss={() => (settings.effectsAuto = false)}
-        onundo={() => {
-            settings.effects = "balanced";
-            settings.effectsChosen = true;
-            settings.effectsAuto = false;
-        }}
-    />
+    {#await loadNotice() then { default: UpdateNotice }}
+        <UpdateNotice
+            notice={{ kind: "speed" }}
+            ondismiss={() => (settings.effectsAuto = false)}
+            onundo={() => {
+                settings.effects = "balanced";
+                settings.effectsChosen = true;
+                settings.effectsAuto = false;
+            }}
+        />
+    {/await}
 {/if}
 
 {#if (barClock || barWeather) && arrived && !settings.quiet}
-    <header class={["datetime", side && "side", idle && "idle"]} style:--align={side} transition:pop>
+    <header class={["datetime", side && "side", idle && "idle"]} style:--align={side} transition:pop={{ from: 0.96, y: -4, duration: 200 }}>
         {#if barClock}
-            <span class="group" transition:pop>
+            <span class="group" transition:pop={{ from: 0.92, duration: 180 }}>
                 {#if !logoClock}
                     <!-- a new format (12/24h, seconds) pops in instead of jumping -->
                     {#key `${settings.hour12}${settings.seconds}`}
@@ -945,67 +1045,19 @@
             </span>
         {/if}
         {#if barClock && barWeather}
-            <span class="dot" aria-hidden="true" transition:pop>·</span>
+            <span class="dot" aria-hidden="true" transition:pop={{ from: 0.6, duration: 180 }}>·</span>
         {/if}
         {#if barWeather}
-            {@const w = barWeather}
-            {@const info = describe(w.code)}
-            <span class="group" transition:pop {@attach keepTipInWindow}>
-            <Tooltip>
-                {#snippet anchor()}
-                    <!-- focusable so the tooltip opens from the keyboard -->
-                    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-                    <span class="weather" tabindex="0" aria-label="{w.temp}°, {info.label}">
-                        {#key `${w.code}${w.day}`}
-                            <span class="wi" in:pop={{ duration: 200 }}>
-                                <WeatherIcon kind={info.kind} day={w.day} />
-                            </span>
-                        {/key}
-                        {#key `${w.temp}${w.unit}`}
-                            <span in:pop={{ from: 0.9, duration: 200 }}>{w.temp}°</span>
-                        {/key}
+            {@const wi = describe(barWeather.code)}
+            <span class="group" transition:pop={{ from: 0.92, duration: 180 }}>
+                {#await loadWeatherPopover()}
+                    <span class="weather-stub" aria-hidden="true">
+                        <span class="wi"><WeatherIcon kind={wi.kind} day={barWeather.day} /></span>
+                        <span>{barWeather.temp}°</span>
                     </span>
-                {/snippet}
-                {#snippet content()}
-                    <div class="weather-details">
-                        <div class="wd-head">
-                            <WeatherIcon kind={info.kind} day={w.day} />
-                            <div>
-                                <div class="wd-temp">{w.temp}°{w.unit}</div>
-                                <div class="wd-label">{info.label}</div>
-                            </div>
-                        </div>
-                        <div class="wd-place">{[w.place, w.country].filter(Boolean).join(", ")}</div>
-                        <dl>
-                            {#if w.feels !== undefined}<dt>{t("feels_like")}</dt><dd>{w.feels}°</dd>{/if}
-                            {#if w.high !== undefined && w.low !== undefined}<dt>{t("high_low")}</dt><dd>{w.high}° / {w.low}°</dd>{/if}
-                            {#if w.rain !== undefined}<dt>{t("precipitation")}</dt><dd>{w.rain}%</dd>{/if}
-                            {#if w.humidity !== undefined}<dt>{t("humidity")}</dt><dd>{w.humidity}%</dd>{/if}
-                            {#if w.wind !== undefined}<dt>{t("wind")}</dt><dd>{w.wind} {w.unit === "F" ? "mph" : "km/h"}</dd>{/if}
-                        </dl>
-                        {#if w.hours?.length}
-                            <div class="wd-hours">
-                                {#each w.hours as h (h.at)}
-                                    <span>
-                                        <small>{new Date(h.at).toLocaleTimeString([], { hour: "numeric", minute: settings.hour12 ? undefined : "2-digit", hour12: settings.hour12 })}</small>
-                                        <WeatherIcon kind={describe(h.code).kind} day={h.day} />
-                                        {h.temp}°
-                                    </span>
-                                {/each}
-                            </div>
-                        {/if}
-                        {#if (w.days?.length ?? 0) > 1}
-                            <div class="wd-days">
-                                {#each w.days!.slice(1) as d (d.date)}
-                                    <span>{new Date(`${d.date}T12:00`).toLocaleDateString([], { weekday: "long" })}</span>
-                                    <WeatherIcon kind={describe(d.code).kind} day />
-                                    <span>{d.high}° <small>{d.low}°</small></span>
-                                {/each}
-                            </div>
-                        {/if}
-                    </div>
-                {/snippet}
-            </Tooltip>
+                {:then { default: WeatherPopover }}
+                    <WeatherPopover weather={barWeather} hour12={settings.hour12} />
+                {/await}
             </span>
         {/if}
     </header>
@@ -1025,10 +1077,16 @@
 {#snippet dateLine()}
     <span class="date">{date}</span>
     {#if weather}
-        {@const info = describe(weather.code)}
+        {@const wi = describe(weather.code)}
         <span aria-hidden="true">·</span>
-        <span class="wi" title={info.label}><WeatherIcon kind={info.kind} day={weather.day} /></span>
-        <span>{weather.temp}°</span>
+        {#await loadWeatherPopover()}
+            <span class="weather-stub compact" aria-hidden="true">
+                <span class="wi"><WeatherIcon kind={wi.kind} day={weather.day} /></span>
+                <span>{weather.temp}°</span>
+            </span>
+        {:then { default: WeatherPopover }}
+            <WeatherPopover {weather} hour12={settings.hour12} compact />
+        {/await}
     {/if}
 {/snippet}
 
@@ -1070,24 +1128,41 @@
     </div>
     {/if}
 
-    <form class={["search", searchTucked && "tucked"]} onsubmit={search} onfocusin={() => { forget(); searchFocused = true; }} onfocusout={() => { searchFocused = false; typed = null; }}>
+    <form class={["search", searchTucked && "tucked", hasSearchText && "has-text"]} onsubmit={search} onfocusin={() => { forget(); searchFocused = true; }} onfocusout={() => { searchFocused = false; typed = null; }}>
         <!-- like Helium's omnibox keyword mode (and exsesx/helium-new-tab):
              service icon and name, then a divider before the query -->
         <Input
             bind:value={query}
             bind:input={searchInput}
             onkeydown={onSearchKey}
-            oninput={() => (typed = null)}
+            oninput={() => {
+                typed = null;
+                engineOpen = false;
+            }}
             width="100%"
             type="search"
+            role="combobox"
             aria-label={t("search")}
-            aria-describedby="search-service"
+            aria-describedby={bang ? "search-service" : undefined}
+            aria-autocomplete="list"
+            aria-expanded={bangSuggestions.length > 0 || rows.length > 0}
+            aria-controls={bangSuggestions.length ? "bang-listbox" : rows.length ? "places-listbox" : undefined}
+            aria-activedescendant={
+                bangSuggestions.length
+                    ? `bang-opt-${bangIndex}`
+                    : rows.length && sugIndex >= 0
+                      ? `place-opt-${sugIndex}`
+                      : undefined
+            }
             placeholder={keyword && bang ? t("search_service", { service: bang.service }) : t("search_or_enter_address")}
             autocomplete="off"
             spellcheck="false"
             enterkeyhint="search"
             class={["search-input", bang && "keyword"]}
-            onfocus={emphasize}
+            onfocus={() => {
+                engineOpen = false;
+                emphasize();
+            }}
         >
             {#snippet leading()}
                 <span class="search-icon">
@@ -1103,10 +1178,29 @@
                     {/if}
                 </span>
                 {#if bang}
-                    <span id="search-service" class="service-name" transition:pop>{bang.service}</span>
+                    <span id="search-service" class="service-name" transition:pop={{ from: 0.9, duration: 160 }}>{bang.service}</span>
                 {/if}
             {/snippet}
         </Input>
+
+        {#if hasSearchText}
+            <button
+                type="button"
+                class="clear-button"
+                aria-label={t("dismiss")}
+                onpointerdown={(e) => e.preventDefault()}
+                onclick={clearSearch}
+                transition:pop={{ from: 0.72, duration: 140 }}
+            >
+                <IconX />
+            </button>
+        {/if}
+
+        {#if snowing && !searchTucked}
+            {#await loadSnowCap() then { default: SnowCap }}
+                <SnowCap pale={bg === "none"} />
+            {/await}
+        {/if}
 
         {#if !bang}
             <!-- over the icon: Prism hides what is inside the field from screen readers -->
@@ -1117,27 +1211,47 @@
                 aria-expanded={engineOpen}
                 title={t("change_engine", { name: engineName })}
                 aria-label={t("change_engine", { name: engineName })}
+                onpointerenter={loadEngineMenu}
+                onfocus={loadEngineMenu}
                 onclick={() => (engineOpen = !engineOpen)}
             ></button>
         {/if}
         {#if engineOpen}
-            <EngineMenu
-                bind:settings
-                onclose={() => {
-                    engineOpen = false;
-                    searchInput?.focus();
-                }}
-            />
+            {#await loadEngineMenu() then { default: EngineMenu }}
+                <EngineMenu
+                    bind:settings
+                    upward={settings.valign === "bottom"}
+                    onclose={() => {
+                        engineOpen = false;
+                        searchInput?.focus();
+                    }}
+                />
+            {/await}
         {/if}
 
         {#if result}
-            <div class="answer" aria-live="polite" transition:pop>{copied === result.value ? t("copied") : `= ${result.text}`}</div>
+            <button
+                type="button"
+                class={["answer", copied === result.value && "copied"]}
+                aria-live="polite"
+                tabindex="-1"
+                onpointerdown={(e) => e.preventDefault()}
+                onclick={() => void run()}
+                transition:pop={{ from: 0.94, y: -4, duration: 160 }}
+            >
+                {#if copied === result.value}
+                    <span class="answer-check" in:pop={{ from: 0.5, duration: 160 }}><IconCheck /></span>
+                    <span>{t("copied")}</span>
+                {:else}
+                    <span>= {result.text}</span>
+                {/if}
+            </button>
         {/if}
 
         {#if bangSuggestions.length}
-            <ul {@attach fitWindow} class="bang-list" role="listbox" aria-label={t("bangs")} transition:pop={{ from: 0.96, duration: 150 }}>
+            <ul id="bang-listbox" {@attach fitWindow} {@attach scrollFade} class="bang-list" role="listbox" aria-label={t("bangs")} transition:menuPop={{ y: settings.valign === "bottom" ? 5 : -5 }}>
                 {#each bangSuggestions as item, i (item.trigger + item.service)}
-                    <li role="option" aria-selected={i === bangIndex}>
+                    <li id="bang-opt-{i}" role="option" aria-selected={i === bangIndex}>
                         <button
                             type="button"
                             class={["bang-item", i === bangIndex && "active"]}
@@ -1161,9 +1275,9 @@
         {/if}
 
         {#if rows.length}
-            <ul {@attach fitWindow} class="bang-list places" role="listbox" aria-label={t(places.length ? "places" : "suggestions")} transition:pop={{ from: 0.96, duration: 150 }}>
+            <ul id="places-listbox" {@attach fitWindow} {@attach scrollFade} class="bang-list places" role="listbox" aria-label={t(places.length ? "places" : "suggestions")} transition:menuPop={{ y: settings.valign === "bottom" ? 5 : -5 }}>
                 {#each rows as row, i (row.place ? `${row.place.kind} ${row.place.tabId ?? row.place.url}` : `search ${row.text}`)}
-                    <li role="option" aria-selected={i === sugIndex}>
+                    <li id="place-opt-{i}" role="option" aria-selected={i === sugIndex}>
                         <button
                             type="button"
                             class={["bang-item", i === sugIndex && "active"]}
@@ -1172,10 +1286,17 @@
                             onclick={() => pickRow(row)}
                         >
                             {#if row.place}
-                                <span class="bang-icon"><img src={favicon(row.place.url, 18)} alt="" width="18" height="18" /></span>
+                                {@const fav = favicon(row.place.url, 18)}
+                                <span class="bang-icon">
+                                    {#if fav}
+                                        <img class="place-fav" src={fav} alt="" width="18" height="18" decoding="async" />
+                                    {:else}
+                                        <IconSearch />
+                                    {/if}
+                                </span>
                                 <span class="place-title">{row.place.title}</span>
                                 <span class="place-url">{shortUrl(row.place.url)}</span>
-                                <span class="place-kind">
+                                <span class={["place-kind", row.place.kind === "tab" && "is-tab"]}>
                                     {row.place.kind === "tab" ? t("place_tab") : row.place.kind === "bookmark" ? t("place_bookmark") : t("history")}
                                 </span>
                             {:else}
@@ -1192,7 +1313,7 @@
     <!-- everything under the search; its height decides how far up the page sits -->
     <div class="below" bind:clientHeight={belowH}>
         {#if settings.shortcuts && !settings.quiet}
-            <div class="row" transition:pop={{ from: 0.96, duration: 200 }}>
+            <div class="row" transition:panelPop={{ from: 0.97, y: 6, duration: 200 }}>
             {#if settings.folderTabs}
                 <FolderTabs
                     bind:this={folderTabs}
@@ -1222,7 +1343,7 @@
             </div>
         {/if}
         {#if settings.topSites && top.length && !settings.quiet}
-            <div class="row most-visited" transition:pop={{ from: 0.96, duration: 200 }}>
+            <div class="row most-visited" transition:panelPop={{ from: 0.97, y: 6, duration: 200 }}>
                 {#if settings.shortcuts}
                     <div class="divider" aria-hidden="true"><span>{t("most_visited")}</span></div>
                 {/if}
@@ -1238,7 +1359,7 @@
             </div>
         {/if}
         {#if settings.recentTabs && recent.length && !settings.quiet}
-            <div class="row most-visited" transition:pop={{ from: 0.96, duration: 200 }}>
+            <div class="row most-visited" transition:panelPop={{ from: 0.97, y: 6, duration: 200 }}>
                 {#if settings.shortcuts || (settings.topSites && top.length)}
                     <div class="divider" aria-hidden="true"><span>{t("recently_closed")}</span></div>
                 {/if}
@@ -1250,9 +1371,12 @@
                 fullNames={settings.fullNames}
                 {tint}
                 label={t("recently_closed")}
-                onopen={(i) => {
-                    // the tab comes back with its history; this new tab has done its job
-                    chrome.sessions.restore(recent[i].id).then(() => chrome.tabs.getCurrent((tab) => tab?.id && chrome.tabs.remove(tab.id)));
+                onopen={(i, e) => {
+                    // the tab comes back with its history; Ctrl/Cmd keeps this new tab open
+                    const keep = e.ctrlKey || e.metaKey;
+                    chrome.sessions.restore(recent[i].id).then(() => {
+                        if (!keep) chrome.tabs.getCurrent((tab) => tab?.id && chrome.tabs.remove(tab.id));
+                    });
                     return true;
                 }}
             />
@@ -1261,12 +1385,13 @@
     </div>
 </main>
 
-<div role="group" class={["corner", settingsOpen && "open", idle && "idle"]} onpointerenter={loadSettings} onfocusin={loadSettings}>
+<div role="group" class={["corner", settingsOpen && "open", settings.quiet && "quiet", idle && "idle"]} onpointerenter={loadSettings} onfocusin={loadSettings}>
     <Button
         circle
         transparent
         selected={settings.quiet}
         aria-label={settings.quiet ? t("show_everything") : t("focus_mode")}
+        aria-pressed={settings.quiet}
         title={settings.quiet ? t("show_everything") : t("focus_mode_just_the")}
         onclick={() => {
             settings.quiet = !settings.quiet;
@@ -1274,7 +1399,7 @@
         }}
     >
         {#key settings.quiet}
-            <span class="corner-icon" in:pop={{ duration: 200 }}>
+            <span class="corner-icon" in:pop={{ from: 0.72, duration: 200 }}>
                 {#if settings.quiet}
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.585 10.587a2 2 0 0 0 2.829 2.828" /><path d="M16.681 16.673a8.717 8.717 0 0 1 -4.681 1.327c-3.6 0 -6.6 -2 -9 -6c1.272 -2.12 2.712 -3.678 4.32 -4.674m2.86 -1.146a9.055 9.055 0 0 1 1.82 -.18c3.6 0 6.6 2 9 6c-.666 1.11 -1.379 2.067 -2.138 2.87" /><path d="M3 3l18 18" /></svg>
                 {:else}
@@ -1288,12 +1413,14 @@
         transparent
         selected={settingsOpen}
         aria-label={t("settings")}
+        aria-expanded={settingsOpen}
+        title={t("settings")}
         onclick={() => {
             settingsOpen = !settingsOpen;
             emphasize();
         }}
     >
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065z" /><path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" /></svg>
+        <svg class={["gear", settingsOpen && "turned"]} viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065z" /><path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" /></svg>
     </Button>
 </div>
 
@@ -1312,7 +1439,11 @@
     {/await}
 {/if}
 
-<UndoToast />
+{#if undo.restore}
+    {#await loadUndoToast() then { default: UndoToast }}
+        <UndoToast />
+    {/await}
+{/if}
 
 {#if adjust.open && bg === "image"}
     {#await import("./WallpaperAdjust.svelte") then { default: WallpaperAdjust }}
@@ -1342,9 +1473,26 @@
         inset: 0;
         z-index: 0;
         overflow: hidden;
+        contain: strict;
         /* opaque, so a revealing layer fully covers the one underneath */
         background: var(--background);
         pointer-events: none;
+    }
+
+    /* matching base gradients prevent any blank flash while lazy background chunks load */
+    .bg-layer.bg-stars {
+        background: linear-gradient(
+            var(--stars-top, hsl(234 40% 14%)),
+            var(--stars-bottom, hsl(230 47% 29%))
+        );
+    }
+
+    .bg-layer.bg-weather {
+        background: linear-gradient(hsl(234 40% 14%), hsl(230 47% 29%));
+    }
+
+    :global(:root[data-black]) .bg-layer.bg-weather {
+        background: #000;
     }
 
     /* the shimmer's WebGL context is gone for now (watchGl): its colors without the stripes */
@@ -1434,7 +1582,11 @@
 
     /* also between a white logo and a white picture, or black and black */
     :global(:root[data-picture]) .logo {
-        filter: drop-shadow(0 0 1px var(--halo-ink)) drop-shadow(0 0 5px var(--halo-ink));
+        text-shadow: var(--text-halo);
+    }
+
+    :global(:root[data-picture]) .logo :global(:is(svg, img)) {
+        filter: drop-shadow(0 0 6px var(--halo-soft)) drop-shadow(0 0 14px var(--halo-soft));
     }
 
     .logo-variant {
@@ -1491,7 +1643,7 @@
     }
 
     .big-time {
-        font-size: 72px;
+        font-size: clamp(48px, 12vw, 72px);
         font-weight: 400;
         letter-spacing: -0.04em;
         line-height: 56px;
@@ -1606,7 +1758,7 @@
 
     .shell .below,
     .datetime {
-        transition: opacity calc(0.25s * var(--motion, 1)) ease;
+        transition: opacity calc(0.2s * var(--motion, 1)) var(--ease-out);
     }
 
     .shell.idle .below,
@@ -1633,12 +1785,14 @@
     }
 
     :global(:root[data-picture]) .datetime,
-    :global(:root[data-picture]) .divider {
+    :global(:root[data-picture]) .divider,
+    :global(:root[data-picture]) .answer {
         text-shadow: var(--text-halo);
     }
 
-    :global(:root[data-picture]) .wi {
-        filter: drop-shadow(0 0 2px var(--halo-ink));
+    :global(:root[data-picture]) .datetime :global(.wi),
+    :global(:root[data-picture]) .date-line :global(.wi) {
+        filter: drop-shadow(0 0 6px var(--halo-soft));
     }
 
     .date::first-letter {
@@ -1653,124 +1807,12 @@
         gap: 8px;
     }
 
-    .weather {
+    /* holds the exact weather chip box before WeatherPopover finishes lazy-loading (CLS = 0) */
+    .weather-stub {
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        pointer-events: auto;
-        cursor: default;
-        border-radius: 6px;
-    }
-
-    .weather:focus-visible {
-        outline: 2px solid var(--primary);
-        outline-offset: 2px;
-    }
-
-    .datetime :global(.tooltip-anchor) {
-        pointer-events: auto;
-    }
-
-    .weather-details {
-        text-shadow: none;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        min-width: 190px;
-        white-space: normal;
         font-variant-numeric: tabular-nums;
-    }
-
-    .wd-head {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-    }
-
-    .wd-head :global(svg) {
-        width: 30px;
-        height: 30px;
-        color: var(--helium-elevated);
-    }
-
-    .wd-temp {
-        font-size: 22px;
-        font-weight: 600;
-        line-height: 1;
-    }
-
-    .wd-label {
-        margin-top: 2px;
-        color: var(--secondary);
-        font-size: 13px;
-    }
-
-    .wd-place {
-        color: var(--tertiary);
-        font-size: 13px;
-    }
-
-    .weather-details dl {
-        display: grid;
-        grid-template-columns: auto auto;
-        gap: 4px 16px;
-        margin: 0;
-        padding-top: 8px;
-        border-top: 1px solid var(--helium-elevated-10);
-        font-size: 13px;
-    }
-
-    .wd-hours,
-    .wd-days {
-        padding-top: 8px;
-        border-top: 1px solid var(--helium-elevated-10);
-        font-size: 13px;
-    }
-
-    .wd-hours {
-        display: flex;
-        justify-content: space-between;
-        gap: 14px;
-    }
-
-    .wd-hours span {
-        display: grid;
-        justify-items: center;
-        gap: 4px;
-    }
-
-    .wd-days {
-        display: grid;
-        grid-template-columns: 1fr auto auto;
-        align-items: center;
-        gap: 5px 14px;
-    }
-
-    .wd-days span:last-child,
-    .wd-days span:nth-child(3n) {
-        text-align: right;
-    }
-
-    .wd-hours small,
-    .wd-days small {
-        color: var(--tertiary);
-        font-size: 12px;
-    }
-
-    .wd-hours :global(svg),
-    .wd-days :global(svg) {
-        width: 18px;
-        height: 18px;
-        color: var(--helium-elevated);
-    }
-
-    .weather-details dt {
-        color: var(--secondary);
-    }
-
-    .weather-details dd {
-        margin: 0;
-        text-align: right;
     }
 
     .dot {
@@ -1787,8 +1829,25 @@
         transition:
             height calc(0.3s * var(--motion, 1)) cubic-bezier(0.3, 1, 0.5, 1),
             margin calc(0.3s * var(--motion, 1)) cubic-bezier(0.3, 1, 0.5, 1),
-            opacity calc(0.25s * var(--motion, 1)),
-            scale calc(0.25s * var(--motion, 1));
+            opacity calc(0.25s * var(--motion, 1)) var(--ease-out),
+            scale calc(0.25s * var(--motion, 1)) var(--ease-out);
+    }
+
+    /* optical edge and top specular highlight on the hero search field */
+    .search :global(.input-field) {
+        box-shadow:
+            inset 0 0 0 1px var(--helium-elevated-10),
+            inset 0 1px 0 var(--surface-highlight);
+    }
+
+    .search :global(.input-field:focus-within) {
+        box-shadow:
+            inset 0 1px 0 var(--surface-highlight),
+            0 4px 18px -6px var(--shadow-near);
+    }
+
+    .search.has-text :global(.input-field) {
+        padding-right: 44px;
     }
 
     /* folded away along with the gap under it, but still focusable, so type-to-search
@@ -1803,29 +1862,65 @@
 
     /* on a bright picture the glass field takes on the halo too, so its placeholder holds */
     :global(:root[data-picture]) .search :global(.input-field) {
-        background-color: color-mix(in srgb, var(--background) calc(var(--halo) * 100%), var(--helium-elevated-7));
+        background-color: color-mix(in srgb, var(--veil) calc(var(--halo) * 100%), var(--helium-elevated-7));
     }
 
     :global(:root[data-picture]) .search :global(.input-field:is(:hover, :focus-within)) {
-        background-color: color-mix(in srgb, var(--background) calc(var(--halo) * 100%), var(--helium-elevated-10));
+        background-color: color-mix(in srgb, var(--veil) calc(var(--halo) * 100%), var(--helium-elevated-10));
     }
 
     /* out of flow, so the bar and shortcuts never move; the side follows the column */
     .answer {
         position: absolute;
         top: calc(100% + 6px);
-        left: 0;
-        right: 0;
-        display: flex;
-        justify-content: var(--align, center);
-        padding-inline: 18px;
+        left: 50%;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        min-height: 0;
+        padding: 4px 10px !important;
+        border: none;
+        border-radius: 999px;
+        background: none !important;
+        backdrop-filter: none !important;
+        font: inherit;
         font-size: 14px;
         font-variant-numeric: tabular-nums;
         color: var(--secondary);
-        pointer-events: none;
+        transform: translateX(-50%);
+        cursor: pointer;
+        transition:
+            background-color calc(0.16s * var(--motion, 1)) var(--ease-out),
+            color calc(0.16s * var(--motion, 1)) var(--ease-out);
     }
 
-    /* bang autocomplete, same surface as the settings panel */
+    .shell.side .answer {
+        left: 8px;
+        transform: none;
+    }
+
+    .answer:hover {
+        background: var(--helium-elevated-10) !important;
+        color: var(--primary);
+    }
+
+    .answer.copied {
+        color: var(--primary);
+    }
+
+    .answer-check {
+        display: grid;
+        place-items: center;
+        color: var(--helium-elevated);
+    }
+
+    .answer-check :global(svg) {
+        width: 14px;
+        height: 14px;
+        stroke-width: 2.4;
+    }
+
+    /* bang autocomplete, unified Helium Prism glass surface */
     .bang-list {
         position: absolute;
         top: calc(100% + 8px);
@@ -1836,13 +1931,15 @@
         padding: 6px;
         list-style: none;
         border-radius: 16px;
-        background: var(--background);
-        outline: 1.5px solid var(--helium-elevated-10);
+        background: var(--surface-glass-bg);
+        backdrop-filter: var(--glass-filter);
+        outline: 1.5px solid var(--surface-edge);
         outline-offset: -1.5px;
-        box-shadow: 4px 4px 24px 0 var(--tooltip-shadow);
+        box-shadow: var(--surface-shadow-glass);
         transform-origin: top center;
         overflow-y: auto;
         overscroll-behavior: contain;
+        contain: layout style;
     }
 
     .bang-item {
@@ -1850,17 +1947,20 @@
         align-items: center;
         gap: 10px;
         width: 100%;
-        min-height: 0;
+        min-height: 36px;
         padding: 8px 10px !important;
         border: none;
         border-radius: 10px;
         background: none !important;
+        backdrop-filter: none !important;
         color: var(--secondary);
         font: inherit;
         font-size: 14px;
         text-align: left;
         cursor: pointer;
-        transition: background-color calc(0.15s * var(--motion, 1)), color calc(0.15s * var(--motion, 1));
+        transition:
+            background-color calc(0.14s * var(--motion, 1)) var(--ease-out),
+            color calc(0.14s * var(--motion, 1)) var(--ease-out);
     }
 
     .bang-item.active {
@@ -1881,11 +1981,18 @@
         color: var(--tertiary);
     }
 
+    .place-fav {
+        border-radius: 4px;
+    }
 
     .bang-trigger {
         min-width: 64px;
-        color: var(--helium-elevated);
+        color: var(--secondary);
         font-variant-numeric: tabular-nums;
+    }
+
+    .bang-item.active .bang-trigger {
+        color: var(--primary);
     }
 
     .bang-service {
@@ -1918,6 +2025,53 @@
         font-size: 12px;
     }
 
+    .place-kind.is-tab {
+        color: var(--helium-elevated);
+        font-weight: 500;
+    }
+
+    .clear-button {
+        position: absolute;
+        top: calc(50% - 14px);
+        right: 10px;
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        min-height: 0;
+        padding: 0 !important;
+        border: none;
+        border-radius: 50%;
+        background: none !important;
+        backdrop-filter: none !important;
+        color: var(--tertiary);
+        cursor: pointer;
+        transition:
+            background-color calc(0.16s * var(--motion, 1)) var(--ease-out),
+            color calc(0.16s * var(--motion, 1)) var(--ease-out),
+            transform calc(0.16s * var(--motion, 1)) var(--ease-out);
+    }
+
+    .clear-button:hover {
+        background: var(--helium-elevated-10) !important;
+        color: var(--primary);
+    }
+
+    .clear-button:active {
+        transform: scale(0.92);
+    }
+
+    .clear-button:focus-visible {
+        outline: 2px solid var(--helium-elevated);
+        outline-offset: -2px;
+    }
+
+    .clear-button :global(svg) {
+        width: 14px;
+        height: 14px;
+        stroke-width: 2;
+    }
+
     .engine-button {
         position: absolute;
         top: calc(50% - 14px);
@@ -1932,7 +2086,13 @@
         /* it lies over the icon: glass would blur it */
         backdrop-filter: none !important;
         cursor: pointer;
-        transition: background-color calc(0.2s * var(--motion, 1));
+        transition:
+            background-color calc(0.16s * var(--motion, 1)) var(--ease-out),
+            transform calc(0.16s * var(--motion, 1)) var(--ease-out);
+    }
+
+    .engine-button:active {
+        transform: scale(0.92);
     }
 
     .engine-button:hover,
@@ -1960,7 +2120,7 @@
         margin-left: 8px;
         padding-right: 10px;
         border-right: 1px solid color-mix(in srgb, var(--secondary) 40%, transparent);
-        color: var(--helium-elevated);
+        color: var(--primary);
         font-size: 16px;
         line-height: 20px;
         white-space: nowrap;
@@ -1990,7 +2150,17 @@
         display: flex;
         gap: var(--gap-1);
         opacity: 0.25;
-        transition: opacity calc(0.3s * var(--motion, 1));
+        transition: opacity calc(0.22s * var(--motion, 1)) var(--ease-out);
+    }
+
+    .corner.quiet {
+        opacity: 0.55;
+    }
+
+    @media (hover: none) {
+        .corner:not(.idle) {
+            opacity: 0.6;
+        }
     }
 
     /* on a picture: clearer, on plates that take on the halo like the ones under the icons */
@@ -2000,7 +2170,7 @@
 
     :global(:root[data-picture]) .corner :global(button) {
         color: var(--primary);
-        background: color-mix(in srgb, var(--background) calc(var(--halo) * 100%), var(--helium-elevated-10));
+        background: color-mix(in srgb, var(--veil) calc(var(--halo) * 100%), var(--helium-elevated-10));
     }
 
     .corner:not(.idle):is(:hover, :focus-within, .open) {
@@ -2013,13 +2183,22 @@
         pointer-events: none;
     }
 
+    .gear {
+        transition: transform calc(0.32s * var(--motion, 1)) var(--ease-out);
+    }
+
+    .gear.turned {
+        transform: rotate(60deg);
+    }
+
     @media (prefers-reduced-motion: reduce) {
         .shell .below,
         .datetime,
         .corner,
         .shell.idle .below,
         .datetime.idle,
-        .corner.idle {
+        .corner.idle,
+        .gear {
             transition: none;
         }
     }

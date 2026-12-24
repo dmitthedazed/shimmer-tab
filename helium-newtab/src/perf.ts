@@ -3,15 +3,17 @@
 // but only after it struggled on CONFIRM tabs in a row, so one busy moment doesn't count.
 
 /** the first frames carry page load, image decoding and the intro: not counted */
-const WARMUP = 1000;
+const WARMUP = 1200;
 /** how long frames are timed after the warm-up, in ms */
 const WINDOW = 3500;
-/** a frame slower than this (25 fps) is a missed one */
-const SLOW_FRAME = 40;
+/** a frame slower than this (~21 fps) is a missed one; leaves headroom for 30 fps battery saver */
+const SLOW_FRAME = 48;
 /** share of missed frames that counts as struggling */
-const SLOW_SHARE = 0.35;
-/** or an average under this; Chrome's energy saver caps pages at 30 fps, so stay below that */
-const MIN_FPS = 24;
+const SLOW_SHARE = 0.4;
+/** or an average under this; Chrome's energy saver caps pages at 30 fps, so stay well below that */
+const MIN_FPS = 21;
+/** gaps longer than this mean occlusion or sleep, not steady GPU lag */
+const MAX_SAMPLE_DT = 500;
 /** fewer frames than this in the whole window: not a measurement (see finish) */
 const MIN_FRAMES = 12;
 /** struggling tabs in a row before switching */
@@ -71,9 +73,11 @@ export function watchFrames(ondone: (struggling: boolean) => void): () => void {
         if (now - start >= WARMUP) {
             if (last) {
                 const dt = now - last;
-                frames++;
-                total += dt;
-                if (dt > SLOW_FRAME) slow++;
+                if (dt <= MAX_SAMPLE_DT) {
+                    frames++;
+                    total += dt;
+                    if (dt > SLOW_FRAME) slow++;
+                }
             }
             last = now;
             if (now - start >= WARMUP + WINDOW) return finish();

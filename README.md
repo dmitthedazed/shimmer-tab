@@ -24,15 +24,15 @@ or **[try it in the browser](https://dmitthedazed.github.io/shimmer-tab/)**
 - **Search with bangs.** `!yt lofi`, `cats !w`, with autocomplete from Helium's own catalog. Start typing anywhere on the page. Add your own bangs, switch the engine from the search icon, and optionally find open tabs, bookmarks and history or start every new tab in the search bar.
 - **Shortcuts with sharp icons.** Vector logos for about 600 services, the site's own app icon for the rest, all optically the same size. Containers, one-colour tint, names on or off, drag to reorder. Upload, paste or drop your own icon, let long names take two lines, or turn folders into tabs above the shortcuts.
 - **Widgets.** Most visited, recently closed, date and time, weather with the next hours and days, and quick answers for math and unit conversions in the search bar.
-- **Greetings** for the time of day and a few holidays, from your local clock only.
+- **Greetings** for the time of day and a few holidays, from your local clock only. Around New Year (20 December to 8 January) light snow falls over the page (not over the stars or the weather) and settles on the search bar, where the cursor sweeps it off, with a switch in Settings → Layout and effects.
 - **Focus mode** with just the logo and search.
 - **Layout** centered or along either edge, at the top, in the middle or at the bottom.
 - **Your browser's logo**: Helium, Brave, Chrome, Chromium, Edge or your own picture, with a matching tab icon.
-- **Themes.** Fourteen ready palettes, from Nord and Dracula to Catppuccin, plus plain White and a pure Black for OLED screens that the moving wallpapers follow.
+- **Themes.** Fourteen ready palettes, from Nord and Dracula to Catppuccin, with a plain White and a pure Black for OLED screens that the moving wallpapers follow.
 - **Browser colors** from Helium's theme, expanded into a full Material palette.
-- **Effects slider.** Speed, Balanced or Beauty. If a slow device struggles, Shimmer Tab switches to Speed on its own and tells you.
+- **Effects.** Speed, Balanced or Beauty. If a slow device struggles, Shimmer Tab switches to Speed on its own and tells you.
 - **Animation speed** from 0.5× to 2×: menus, the intro and the moving wallpapers follow it. Play intro shows the entrance again.
-- **Simple and Advanced settings.** The basics up front, the rest one tap away.
+- **Short settings.** The look and what's on the page up front, the details of each thing one tap away.
 - **Undo** for removed pictures, shortcuts and folders, and for a reset.
 - Light and dark settings in Prism style, with export and import.
 
@@ -53,12 +53,12 @@ No account, no analytics, no server of its own. See the [privacy policy](PRIVACY
   </tr>
   <tr>
     <td><b>Your pictures, your colors</b><br><img src="previews/gifs/pictures.gif" alt="Switching between three pictures, then the page takes its colors from the picture"></td>
-    <td><b>Speed, Balanced or Beauty</b><br><img src="previews/gifs/effects.gif" alt="The Effects slider going from Speed to Beauty and back"></td>
+    <td><b>Speed, Balanced or Beauty</b><br><img src="previews/gifs/effects.gif" alt="Effects going from Speed to Beauty and back"></td>
   </tr>
 </table>
 
 <p align="center">
-  <img src="previews/settings.png" alt="Settings in light and dark, simple by default">
+  <img src="previews/settings.png" alt="Settings in light and dark">
 </p>
 
 ## Install

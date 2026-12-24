@@ -37,6 +37,7 @@
             class="custom"
             src={customSrc}
             alt=""
+            decoding="async"
             draggable="false"
             style:height={cssHeight}
             style:max-width="{Math.round(height * 4)}px"
@@ -57,7 +58,7 @@
         aria-hidden="true"
     >
         {#if colorSrc}
-            <img class="mark" src={colorSrc} style:aspect-ratio={colorAspect} alt="" draggable="false" />
+            <img class="mark" src={colorSrc} style:aspect-ratio={colorAspect} alt="" decoding="async" draggable="false" />
         {:else if monoIcon}
             <svg class="mark" viewBox={monoIcon.viewBox} fill="currentColor">
                 <path d={monoIcon.d} />

@@ -1,5 +1,5 @@
 diff --git a/dist/components/GradientShimmer.svelte b/dist/components/GradientShimmer.svelte
-index 28ccdd3b858897c2607210a1342ff8b7bba0a7db..3b303953f9ac09e227322e2a68560e289148ab9f 100644
+index 28ccdd3b858897c2607210a45e4f4999c701d95..3b303953f9ac09e227322e2a68560e289148ab9f 100644
 --- a/dist/components/GradientShimmer.svelte
 +++ b/dist/components/GradientShimmer.svelte
 @@ -122,7 +122,7 @@
@@ -37,6 +37,15 @@ index 28ccdd3b858897c2607210a1342ff8b7bba0a7db..3b303953f9ac09e227322e2a68560e28
              requestAnimation();
          };
  
+@@ -161,7 +176,7 @@
+ 
+         const requestAnimation = () => {
+             if (animationFrame !== null || reducedMotionQuery.matches ||
+-                !onScreen) {
++                !onScreen || document.hidden || glLost) {
+                 return;
+             }
+ 
 @@ -193,6 +208,8 @@
              resizeFrame = requestAnimationFrame((time) => {
                  renderer.readColors();
@@ -46,6 +55,47 @@ index 28ccdd3b858897c2607210a1342ff8b7bba0a7db..3b303953f9ac09e227322e2a68560e28
              });
          };
  
+@@ -208,8 +225,29 @@
+         });
+         intersectionObserver.observe(canvas);
+ 
++        let glLost = false;
++        const onVisibility = () => {
++            if (document.hidden) {
++                cancelAnimation();
++                lastFrameTime = null;
++                return;
++            }
++            resumeAnimation();
++        };
++        const onContextLost = () => {
++            glLost = true;
++            cancelAnimation();
++            lastFrameTime = null;
++        };
++        const onContextRestored = () => {
++            glLost = false;
++        };
++        document.addEventListener("visibilitychange", onVisibility);
++        canvas.addEventListener("webglcontextlost", onContextLost);
++        canvas.addEventListener("webglcontextrestored", onContextRestored);
++
+         const themeObserver = new MutationObserver(scheduleColorRead);
+-        themeObserver.observe(document.documentElement, { attributes: true });
++        themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style", "data-dark", "data-light", "data-fx", "data-black", "data-picture", "data-recolor"] });
+ 
+         const updateMotionPreference = () => {
+             if (reducedMotionQuery.matches) {
+@@ -238,6 +276,9 @@
+             resizeObserver.disconnect();
+             intersectionObserver.disconnect();
+             themeObserver.disconnect();
++            document.removeEventListener("visibilitychange", onVisibility);
++            canvas.removeEventListener("webglcontextlost", onContextLost);
++            canvas.removeEventListener("webglcontextrestored", onContextRestored);
+             colorSchemeQuery.removeEventListener("change", scheduleColorRead);
+             reducedMotionQuery.removeEventListener("change", updateMotionPreference);
+             renderer.dispose();
 diff --git a/dist/gradient-shimmer.js b/dist/gradient-shimmer.js
 index 61c55f5961d2a939fdb2d70a45e4f4999c701d95..99ac95881a33a451e05fe39e3735f701c01b166c 100644
 --- a/dist/gradient-shimmer.js
@@ -85,3 +135,31 @@ index 61c55f5961d2a939fdb2d70a45e4f4999c701d95..99ac95881a33a451e05fe39e3735f701
  var FULL_CIRCLE = Math.PI * 2;
  var GRAIN = {
      size: 180,
+@@ -53,7 +74,9 @@ var GRAIN = {
+     channelOffsets: [[0, 0], [17, 3], [7, 29], [31, 11]],
+ };
+ // Grain is static, so it's hashed once here instead of per pixel every frame.
++var cachedGrainNoise = null;
+ var createGrainNoise = function () {
++    if (cachedGrainNoise) return cachedGrainNoise;
+     var size = GRAIN.size, hashScale = GRAIN.hashScale, hashOffset = GRAIN.hashOffset, channelOffsets = GRAIN.channelOffsets;
+     var data = new Uint8Array(size * size * channelOffsets.length);
+     var index = 0;
+@@ -66,7 +89,8 @@ var createGrainNoise = function () {
+             }
+         }
+     }
+-    return data;
++    cachedGrainNoise = data;
++    return data;
+ };
+ // One instanced quad per stripe. The vertex shader takes the stripe index
+ // from gl_InstanceID, so no per-instance attribute is needed.
+@@ -303,6 +327,7 @@ export var createGradientShimmerRenderer = function (canvas) {
+             premultipliedAlpha: true,
+             preserveDrawingBuffer: false,
+             stencil: false,
++            powerPreference: "low-power",
+             webgl: 2,
+         });
+     }

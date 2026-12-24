@@ -4,7 +4,9 @@
 // style; which picture is on and how strong its veil is must match wallpaper.svelte.ts.
 (() => {
     try {
-        const settings = JSON.parse(localStorage.getItem("settings-mirror"));
+        const raw = localStorage.getItem("settings-mirror");
+        if (!raw || !raw.includes('"image"')) return;
+        const settings = JSON.parse(raw);
         if (settings.background !== "image") return;
         const { cur, next, due, thumbs, looks, frames } = JSON.parse(localStorage.getItem("wallpaper-set"));
         const id = next && Date.now() >= due ? next : cur;
@@ -12,7 +14,7 @@
         const look = looks[id];
         const scrim = look?.scrim[Math.max(0, [0, 8, 20, 40].indexOf(settings.imageBlur))] ?? 0.65;
         const alpha = settings.wallpaperDim === false ? 0 : scrim * (settings.effects === "beauty" ? 0.5 : 1);
-        const veil = `rgb(${look?.light ? "251 252 255" : "8 12 32"} / ${alpha})`;
+        const veil = `rgb(${look?.light ? "255 255 255" : "0 0 0"} / ${alpha})`;
         // the picture's own place in the window (src/framing.ts), over its copy that fills it
         const f = frames?.[id];
         let own = "";

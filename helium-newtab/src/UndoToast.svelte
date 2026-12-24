@@ -1,7 +1,7 @@
 <script lang="ts">
     import { IconX } from "@imput/helium-prism";
     import { t } from "./i18n";
-    import { pop } from "./motion";
+    import { panelPop } from "./motion";
     import { dropUndo, holdUndo, runUndo, undo } from "./undo.svelte";
 </script>
 
@@ -11,15 +11,24 @@
         <div
             class="undo-toast"
             role="status"
-            transition:pop
+            aria-live="polite"
+            aria-atomic="true"
+            transition:panelPop
             onpointerenter={() => holdUndo(true)}
             onpointerleave={() => holdUndo(false)}
             onfocusin={() => holdUndo(true)}
-            onfocusout={() => holdUndo(false)}
+            onfocusout={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && holdUndo(false)}
         >
             <span class="text">{undo.text}</span>
             <button type="button" class="link" onclick={runUndo}>{t("undo")}</button>
             <button type="button" class="close" aria-label={t("dismiss")} onclick={dropUndo}><IconX /></button>
+            {#key undo.run}
+                <span
+                    class={["timer", undo.held && "paused"]}
+                    style:--life="{undo.duration}ms"
+                    aria-hidden="true"
+                ></span>
+            {/key}
         </div>
     {/key}
 {/if}
@@ -36,12 +45,14 @@
         /* leaves the two corner buttons free */
         max-width: min(420px, calc(100vw - 132px));
         padding: 8px 8px 8px 16px;
+        overflow: hidden;
         border-radius: 16px;
         border-bottom-left-radius: 6px;
-        background: var(--background);
-        outline: 1.5px solid var(--helium-elevated-10);
+        background: var(--surface-glass-bg);
+        backdrop-filter: var(--glass-filter);
+        outline: 1.5px solid var(--surface-edge);
         outline-offset: -1.5px;
-        box-shadow: 4px 4px 24px 0 var(--tooltip-shadow);
+        box-shadow: var(--surface-shadow-glass);
         transform-origin: bottom left;
         font-size: 14px;
         line-height: 1.35;
@@ -65,11 +76,14 @@
         text-decoration-color: var(--tertiary);
         text-underline-offset: 3px;
         white-space: nowrap;
-        transition: text-decoration-color calc(0.15s * var(--motion, 1));
+        transition:
+            text-decoration-color calc(0.16s * var(--motion, 1)) var(--ease-out),
+            background-color calc(0.16s * var(--motion, 1)) var(--ease-out);
     }
 
     .link:hover {
         text-decoration-color: currentColor;
+        background: var(--helium-elevated-7);
     }
 
     .link:focus-visible {
@@ -86,7 +100,14 @@
         border-radius: 50%;
         cursor: pointer;
         color: var(--tertiary);
-        transition: background-color calc(0.15s * var(--motion, 1)), color calc(0.15s * var(--motion, 1));
+        transition:
+            background-color calc(0.16s * var(--motion, 1)) var(--ease-out),
+            color calc(0.16s * var(--motion, 1)) var(--ease-out),
+            transform calc(0.16s * var(--motion, 1)) var(--ease-out);
+    }
+
+    .close:active {
+        transform: scale(0.92);
     }
 
     .close:hover,
@@ -98,5 +119,41 @@
     .close :global(svg) {
         width: 14px;
         height: 14px;
+    }
+
+    .timer {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 2px;
+        background: var(--helium-elevated);
+        opacity: 0.65;
+        transform-origin: left center;
+        pointer-events: none;
+        animation: countdown var(--life) linear forwards;
+    }
+
+    .timer.paused {
+        animation-play-state: paused;
+    }
+
+    @keyframes countdown {
+        from {
+            transform: scaleX(1);
+        }
+        to {
+            transform: scaleX(0);
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .timer {
+            display: none;
+        }
+        .link,
+        .close {
+            transition: none;
+        }
     }
 </style>

@@ -4,7 +4,8 @@
     import { Button } from "@imput/helium-prism";
     import { onMount } from "svelte";
     import { t } from "./i18n";
-    import { pop } from "./motion";
+    import { panelPop } from "./motion";
+    import { trapFocus } from "./focusTrap";
     import { MAX_ZOOM, place, type Frame } from "./framing";
     import { adjust, savePlace, wallpaper } from "./wallpaper.svelte";
 
@@ -73,6 +74,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div
     bind:this={layer}
+    {@attach trapFocus}
     class={["adjust", dragging && "dragging"]}
     role="dialog"
     aria-modal="true"
@@ -89,10 +91,12 @@
     onpointerup={() => (dragging = false)}
     onpointercancel={() => (dragging = false)}
 >
-    <div class="bar" transition:pop={{ from: 0.96, duration: 150 }}>
+    <div class="thirds" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="bar" transition:panelPop>
         <div class="head">
             <span class="name">{t("adjust_picture")}</span>
             <span class="hint">{t("adjust_hint")}</span>
+            <span class="zoom-readout" aria-hidden="true">{Math.round((frame?.zoom ?? 1) * 100)}%</span>
         </div>
         <input
             type="range"
@@ -129,6 +133,30 @@
         cursor: grabbing;
     }
 
+    /* subtle rule-of-thirds guides that appear only while actively dragging */
+    .thirds {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity calc(0.2s * var(--motion, 1)) var(--ease-out);
+    }
+
+    .adjust.dragging .thirds {
+        opacity: 1;
+    }
+
+    .thirds i {
+        position: absolute;
+        background: rgb(255 255 255 / 0.24);
+        box-shadow: 0 0 1px rgb(0 0 0 / 0.35);
+    }
+
+    .thirds i:nth-child(1) { top: 33.333%; left: 0; right: 0; height: 1px; }
+    .thirds i:nth-child(2) { top: 66.666%; left: 0; right: 0; height: 1px; }
+    .thirds i:nth-child(3) { left: 33.333%; top: 0; bottom: 0; width: 1px; }
+    .thirds i:nth-child(4) { left: 66.666%; top: 0; bottom: 0; width: 1px; }
+
     .bar {
         position: absolute;
         bottom: 24px;
@@ -140,19 +168,20 @@
         width: min(480px, calc(100vw - 32px));
         padding: 16px;
         border-radius: var(--card-border-radius);
-        background: var(--background);
-        outline: 1.5px solid var(--helium-elevated-10);
+        background: var(--surface-glass-bg);
+        backdrop-filter: var(--glass-filter);
+        outline: 1.5px solid var(--surface-edge);
         outline-offset: -1.5px;
-        box-shadow: 4px 4px 24px 0 var(--tooltip-shadow);
+        box-shadow: var(--surface-shadow-glass);
         cursor: default;
+        transform-origin: bottom center;
     }
 
     .head {
         display: flex;
         flex-wrap: wrap;
         align-items: baseline;
-        justify-content: space-between;
-        gap: 2px 12px;
+        gap: 2px 10px;
     }
 
     .name {
@@ -162,8 +191,17 @@
     }
 
     .hint {
+        flex: 1;
+        min-width: 0;
         font-size: 13px;
         color: var(--secondary);
+    }
+
+    .zoom-readout {
+        font-size: 13px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        color: var(--tertiary);
     }
 
     .actions {
@@ -182,7 +220,7 @@
         flex: 1;
     }
 
-    /* as in Slider.svelte, without stops */
+    /* a Prism-like range */
     input {
         appearance: none;
         width: 100%;
@@ -207,10 +245,26 @@
         border-radius: 50%;
         background: var(--helium-elevated);
         border: 3px solid var(--background);
-        box-shadow: 0 0 0 1px var(--helium-elevated-40), 0 2px 6px var(--tooltip-shadow);
+        box-shadow: 0 0 0 1px var(--helium-elevated-40), var(--shadow-control);
+        transition: transform calc(0.16s * var(--motion, 1)) var(--ease-out), box-shadow calc(0.16s * var(--motion, 1)) var(--ease-out);
+    }
+
+    input:hover::-webkit-slider-thumb {
+        transform: scale(1.12);
+    }
+
+    input:active::-webkit-slider-thumb {
+        transform: scale(0.95);
     }
 
     input:focus-visible::-webkit-slider-thumb {
         box-shadow: 0 0 0 1px var(--helium-elevated-40), 0 0 0 4px var(--helium-elevated-40);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .thirds,
+        input::-webkit-slider-thumb {
+            transition: none;
+        }
     }
 </style>

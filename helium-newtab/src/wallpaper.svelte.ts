@@ -17,17 +17,17 @@ const MAX = 2560;
 // what the window shows of it (cover crop, the same blur): the scheme whose text needs the
 // least veil over the picture, that veil (the scrim) but no more than CEIL so the picture
 // stays present, and for the rest a halo right behind the text (lock.css, data-picture).
-// Text on a picture takes Prism's dim colors a step stronger, so these hold 4.5:1.
+// Text on a picture is neutral, white or near black (lock.css, data-over), so these hold 4.5:1.
 export const BLURS = [0, 8, 20, 40];
 const DARK_MAX = 0.04; // relative luminance the backdrop may reach under light text
 const LIGHT_MIN = 0.52; // and may not drop below under dark text
-const NAVY = [8, 12, 32]; // dark veil, a very dark Helium navy
-const MIST = [251, 252, 255]; // light veil, Prism's light surface
+const BLACK = [0, 0, 0]; // the veil has no color of its own, so the picture keeps its colors
+const WHITE = [255, 255, 255];
 const FLOOR = [0.25, 0.1]; // least veil, dark / light
 const CEIL = 0.65;
 /** judged in cells of this many px: 2 px catches fine bright detail, blur spreads it wider */
 const cellPx = (blur: number) => Math.max(2, blur / 2);
-const BASE = "hsl(232 44% 21%)"; // the gradient under a transparent picture
+const BASE = "#262626"; // under a transparent picture (ImageBg.svelte)
 
 // With the veil off (Dim picture) only the halo helps, so the text takes the scheme that most of
 // the picture already suits, and the halo covers the rest: `bare`.
@@ -41,7 +41,7 @@ const luma = (r: number, g: number, b: number) =>
 
 /** the least veil that brings every one of these pixels to the target: one bright cell is enough to fail */
 function need(px: Uint8ClampedArray, light: boolean): number {
-    const veil = light ? MIST : NAVY;
+    const veil = light ? WHITE : BLACK;
     const fits = (a: number) => {
         for (let o = 0; o < px.length; o += 4) {
             const l = luma(px[o] + (veil[0] - px[o]) * a, px[o + 1] + (veil[1] - px[o + 1]) * a, px[o + 2] + (veil[2] - px[o + 2]) * a);
@@ -238,7 +238,8 @@ function upcoming({ ids, cur }: Index): string | null {
     return rest[Math.floor(Math.random() * rest.length)];
 }
 
-let index: Index = readIndex() ?? { ids: [], looks: {}, cur: null, at: 0 };
+const initialIndex = readIndex();
+let index: Index = initialIndex ?? { ids: [], looks: {}, cur: null, at: 0 };
 {
     const next = choose(index);
     if (next !== index.cur) {
@@ -268,7 +269,7 @@ export const wallpaper = $state<{
     url: null,
     animUrl: null,
     video: false,
-    look: (index.cur && index.looks[index.cur]) || (readIndex() ? null : readLook()),
+    look: (index.cur && index.looks[index.cur]) || (initialIndex ? null : readLook()),
     loaded: false,
     items: [],
     thumb: (index.cur && index.thumbs?.[index.cur]) || "",
@@ -309,18 +310,24 @@ const get = (id: string) => run<Entry | undefined>("readonly", (s) => s.get(blob
 
 let listed = 0;
 
-/** the pictures' stills for the settings grid; the old ones stay up until the new are in */
+/** the pictures' stills for the settings grid; reuses ObjectURLs for unchanged IDs */
 async function loadItems() {
     const run = ++listed;
+    const prev = new Map(wallpaper.items.map((it) => [it.id, it]));
     const items: typeof wallpaper.items = [];
     for (const id of index.ids) {
+        const cached = prev.get(id);
+        if (cached) {
+            items.push(cached);
+            continue;
+        }
         const entry = await get(id).catch(() => undefined);
         if (entry) items.push({ id, url: URL.createObjectURL(entry.still), video: isVideo(entry.anim) });
     }
-    // a newer call (another picture added meanwhile) has the fresher list
-    const stale = run === listed ? wallpaper.items : items;
+    const kept = new Set((run === listed ? items : wallpaper.items).map((it) => it.url));
+    const dropped = run === listed ? wallpaper.items : items;
     if (run === listed) wallpaper.items = items;
-    for (const item of stale) URL.revokeObjectURL(item.url);
+    for (const item of dropped) if (!kept.has(item.url)) URL.revokeObjectURL(item.url);
 }
 
 /** one picture from before the list, or an index that localStorage lost: rebuilt from what IndexedDB holds */
@@ -372,7 +379,7 @@ async function lookOf(still: Blob, at?: Frame): Promise<Look> {
 export async function loadWallpaper() {
     if (wallpaper.loaded) return;
     try {
-        if (!readIndex()) await recover();
+        if (!initialIndex && !readIndex()) await recover();
         const entry = index.cur ? await get(index.cur) : undefined;
         show(entry ?? null);
         // pictures from before the previews get theirs once, for the next tabs

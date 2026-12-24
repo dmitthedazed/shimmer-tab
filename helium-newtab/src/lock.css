@@ -62,19 +62,245 @@ svg {
     --glass-filter: blur(12px) saturate(110%);
 }
 
-/* On a picture (App.svelte, wallpaper.svelte.ts) dim text is a step closer to --primary,
-   and text right on the picture gets a halo of the veil color where the veil alone can't
-   hold 4.5:1; --halo is how much. The root copies resolve the browser palette too. */
-:root[data-picture] {
-    --picture-secondary: var(--secondary);
-    --picture-tertiary: var(--tertiary);
-    --halo-ink: color-mix(in srgb, var(--background) min(100%, var(--halo, 0) * 200%), transparent);
-    --text-halo: 0 0 1px var(--halo-ink), 0 0 2px var(--halo-ink), 0 0 4px var(--halo-ink), 0 0 10px var(--halo-ink);
+/* Shared Helium Prism motion, optical surfaces, and semantic accents.
+   Shadows stay neutral black straight down (Prism's fall to the right); a tight layer
+   anchors the edge and a wide one lifts. Night relies on crisp edges and specular rims. */
+:root:root {
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+
+    --shadow-near: rgb(0 0 0 / 0.3);
+    --shadow-far: rgb(0 0 0 / 0.45);
+    --tooltip-shadow: rgb(0 0 0 / 0.25);
+
+    /* knobs, round buttons, the chosen segment */
+    --shadow-control: 0 1px 2px var(--shadow-near);
+    /* icons on tiles */
+    --shadow-tile: 0 1px 2px var(--shadow-near), 0 4px 10px -4px var(--shadow-near);
+    /* the settings, lists, dialogs, notices */
+    --shadow-window: 0 1px 3px var(--shadow-near), 0 16px 40px -12px var(--shadow-far);
+
+    --surface-edge: color-mix(in srgb, var(--primary) 12%, transparent);
+    --surface-highlight: rgb(255 255 255 / 0.08);
+    --surface-glass-bg: color-mix(in srgb, var(--background) 82%, transparent);
+    --surface-dialog-bg: color-mix(in srgb, var(--background) 90%, transparent);
+    --surface-scrim: rgb(0 0 0 / 0.28);
+
+    --toggle-thumb-off: var(--primary);
+    --danger: #ff7a7e;
+    --danger-soft: rgb(229 72 77 / 0.16);
+    --danger-hover: #dc3d43;
+    --danger-press: #cd2b31;
 }
 
-:root[data-picture] body {
-    --secondary: color-mix(in oklab, var(--picture-secondary) 60%, var(--primary));
-    --tertiary: color-mix(in oklab, var(--picture-tertiary) 50%, var(--primary));
+:root:root[data-light] {
+    --shadow-near: rgb(0 0 0 / 0.1);
+    --shadow-far: rgb(0 0 0 / 0.22);
+    --tooltip-shadow: rgb(0 0 0 / 0.12);
+
+    --surface-edge: color-mix(in srgb, var(--primary) 9%, transparent);
+    --surface-highlight: rgb(255 255 255 / 0.72);
+    --surface-glass-bg: color-mix(in srgb, var(--background) 84%, transparent);
+    --surface-dialog-bg: color-mix(in srgb, var(--background) 92%, transparent);
+    --surface-scrim: rgb(13 28 100 / 0.14);
+
+    --toggle-thumb-off: #ffffff;
+    --danger: #c92a31;
+    --danger-soft: rgb(229 72 77 / 0.1);
+}
+
+@media (prefers-color-scheme: light) {
+    :root:root:not([data-dark]) {
+        --shadow-near: rgb(0 0 0 / 0.1);
+        --shadow-far: rgb(0 0 0 / 0.22);
+        --tooltip-shadow: rgb(0 0 0 / 0.12);
+
+        --surface-edge: color-mix(in srgb, var(--primary) 9%, transparent);
+        --surface-highlight: rgb(255 255 255 / 0.72);
+        --surface-glass-bg: color-mix(in srgb, var(--background) 84%, transparent);
+        --surface-dialog-bg: color-mix(in srgb, var(--background) 92%, transparent);
+        --surface-scrim: rgb(13 28 100 / 0.14);
+
+        --toggle-thumb-off: #ffffff;
+        --danger: #c92a31;
+        --danger-soft: rgb(229 72 77 / 0.1);
+    }
+}
+
+/* Browser surfaces: accent caret, crisp focus timing, unified Prism easing */
+input,
+textarea {
+    caret-color: var(--helium-elevated);
+}
+
+button,
+.button {
+    transition-timing-function: var(--ease-out);
+    transition-duration: calc(0.18s * var(--motion, 1));
+}
+
+.input-field,
+.dropdown {
+    transition:
+        calc(0.2s * var(--motion, 1)) background-color var(--ease-out),
+        calc(0.14s * var(--motion, 1)) outline-color var(--ease-out),
+        calc(0.2s * var(--motion, 1)) box-shadow var(--ease-out);
+}
+
+.input-field .input-accessory,
+.dropdown .dropdown-icon {
+    transition: color calc(0.18s * var(--motion, 1)) var(--ease-out);
+}
+
+@media (hover: hover) {
+    .dropdown:hover .dropdown-icon {
+        color: var(--secondary);
+    }
+}
+
+/* Tactile Prism toggle: recessed track, subtle thumb lift, press elongation.
+   High specificity beats Prism's scoped .toggle.svelte-* .runner.svelte-* rule so
+   OFF thumbs stay bright on dark themes whose --white token equals the dark surface. */
+:root button.toggle-button .toggle {
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.14);
+    transition:
+        background-color calc(0.22s * var(--motion, 1)) var(--ease-out),
+        opacity calc(0.2s * var(--motion, 1)) var(--ease-out);
+}
+
+:root button.toggle-button .toggle .runner {
+    background-color: var(--toggle-thumb-off);
+    box-shadow: var(--shadow-control);
+    transition:
+        translate calc(0.22s * var(--motion, 1)) var(--ease-out),
+        width calc(0.16s * var(--motion, 1)) var(--ease-out),
+        background-color calc(0.2s * var(--motion, 1)) var(--ease-out);
+}
+
+:root button.toggle-button .toggle.enabled .runner {
+    background-color: var(--white);
+}
+
+:root button.toggle-button:active:not(:disabled) .toggle .runner {
+    width: 26px;
+}
+
+:root button.toggle-button:active:not(:disabled) .toggle.enabled .runner {
+    translate: 16px 0;
+}
+
+@media (hover: hover) {
+    :root button.toggle-button:hover:not(:disabled) .toggle:not(.enabled) {
+        background-color: var(--helium-elevated-40);
+    }
+}
+
+/* Dynamic scroll-edge feathering (scrollFade in motion.ts) */
+[data-scroll-fade] {
+    --fade-top: 0px;
+    --fade-bottom: 0px;
+    -webkit-mask-image: linear-gradient(
+        to bottom,
+        transparent,
+        #000 var(--fade-top),
+        #000 calc(100% - var(--fade-bottom)),
+        transparent
+    );
+    mask-image: linear-gradient(
+        to bottom,
+        transparent,
+        #000 var(--fade-top),
+        #000 calc(100% - var(--fade-bottom)),
+        transparent
+    );
+}
+
+/* the halo of text on a picture stays on the picture, not in the windows over it */
+:root[data-picture] :is(.bang-list, .engines, .dialog, [role="dialog"], .tooltip-container, .weather-popover, .undo-toast, .notice) {
+    --halo-ink: transparent;
+    --halo-soft: transparent;
+    --text-halo: none;
+    text-shadow: none;
+}
+
+/* What is colored by what. A theme sets the panels, menus and moving wallpapers; its accent
+   (--helium-blue, --helium-elevated) marks only what is on, chosen or the main button. Plates,
+   fields, hovers and outlines (--helium-elevated-N) are the text color thinned out, where Prism
+   mixes them from the accent: with a strong accent everything took on its tint. */
+:root:root,
+:root[data-over] :is(.shell, .datetime, .corner),
+:root[data-over] :is(.shell, .datetime) :is(.bang-list, .engines, .dialog, [role="dialog"], .tooltip-container, .weather-popover) {
+    --helium-elevated-5: color-mix(in srgb, var(--primary) 5%, transparent);
+    --helium-elevated-7: color-mix(in srgb, var(--primary) 7%, transparent);
+    --helium-elevated-10: color-mix(in srgb, var(--primary) 10%, transparent);
+    --helium-elevated-15: color-mix(in srgb, var(--primary) 15%, transparent);
+    --helium-elevated-20: color-mix(in srgb, var(--primary) 20%, transparent);
+    --helium-elevated-25: color-mix(in srgb, var(--primary) 25%, transparent);
+    --helium-elevated-30: color-mix(in srgb, var(--primary) 30%, transparent);
+    --helium-elevated-40: color-mix(in srgb, var(--primary) 40%, transparent);
+    --helium-elevated-50: color-mix(in srgb, var(--primary) 50%, transparent);
+}
+
+:root .glass-children > * :is(button:not(.primary), .button:not(.primary), .checkbox-control, .input-field, .dropdown, .skeleton) {
+    --helium-elevated-7: color-mix(in srgb, var(--primary) 9%, transparent);
+}
+
+/* Prism forces will-change: transform on every button (40-50+ permanent GPU layers);
+   let Chromium promote layers only while actually animating. */
+:root button,
+:root .button {
+    will-change: auto;
+}
+
+/* glass belongs to what has a plate: on a bare shortcut, tab or tool icon the blur showed as a
+   smudge, and on opaque .edit circles it ran a full backdrop-filter pass behind solid color */
+:root .glass-children > * :is(.tile, .tile button, .edit, .tab:not([aria-selected="true"]), .tool) {
+    backdrop-filter: none;
+}
+
+/* Right on a picture or the sky nothing is tinted: white or near black text, whichever reads
+   (App.svelte, wallpaper.svelte.ts). Panels opened there get the theme's colors back. */
+:root[data-over] {
+    --theme-primary: var(--primary);
+    --theme-secondary: var(--secondary);
+    --theme-tertiary: var(--tertiary);
+    --theme-background: var(--background);
+    --veil: #000;
+}
+
+:root[data-over][data-light] {
+    --veil: #fff;
+}
+
+:root[data-over] :is(.shell, .datetime, .corner) {
+    --primary: #fff;
+    --secondary: #d6d6d6;
+    --tertiary: #c4c4c4;
+    --background: #1c1c1c;
+    color: var(--primary);
+}
+
+:root[data-over][data-light] :is(.shell, .datetime, .corner) {
+    --primary: #111;
+    --secondary: #2a2a2a;
+    --tertiary: #333;
+    --background: #fff;
+}
+
+:root[data-over] :is(.shell, .datetime) :is(.bang-list, .engines, .dialog, [role="dialog"], .tooltip-container, .weather-popover) {
+    --primary: var(--theme-primary);
+    --secondary: var(--theme-secondary);
+    --tertiary: var(--theme-tertiary);
+    --background: var(--theme-background);
+    color: var(--primary);
+}
+
+/* a halo of the veil's color behind text where the veil alone can't hold 4.5:1; --halo is how much */
+:root[data-picture] {
+    --halo-ink: color-mix(in srgb, var(--veil) min(100%, var(--halo, 0) * 200%), transparent);
+    /* wide and thin, so it reads as light in the picture and not as an outline of the letters */
+    --halo-soft: color-mix(in srgb, var(--halo-ink) 70%, transparent);
+    --text-halo: 0 0 3px var(--halo-soft), 0 0 6px var(--halo-soft), 0 0 10px var(--halo-soft), 0 0 16px var(--halo-ink), 0 0 24px var(--halo-soft);
 }
 
 /* page-wide palette changes (motion.ts morphPage), Prism timing */
@@ -93,16 +319,18 @@ svg {
     transition-timing-function: ease-in-out !important;
 }
 
-/* the shimmer would fade in on its own; inside a reveal it should just be there */
-.bg-layer canvas {
+/* the shimmer would fade in on its own; inside a background switch reveal it should just be there */
+.bg-layer.switched canvas {
     transition: none !important;
 }
 
-/* Effects slider (Settings → Look): speed drops the glass blur and every transition, beauty
+/* Effects (Settings → Layout and effects): speed drops the glass blur and every transition, beauty
    deepens the glass. data-fx is set from App.svelte. */
 :root[data-fx="performance"],
 :root[data-light][data-fx="performance"] {
     --glass-filter: none;
+    --surface-glass-bg: color-mix(in srgb, var(--background) 96%, transparent);
+    --surface-dialog-bg: var(--background);
 }
 
 :root[data-fx="performance"] *:not(.bg-fade),
@@ -116,5 +344,18 @@ svg {
 
 :root[data-fx="beauty"],
 :root[data-light][data-fx="beauty"] {
-    --glass-filter: blur(24px) saturate(150%);
+    --glass-filter: blur(22px) saturate(145%);
+    --surface-glass-bg: color-mix(in srgb, var(--background) 68%, transparent);
+    --surface-dialog-bg: color-mix(in srgb, var(--background) 82%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root button.toggle-button .toggle,
+    :root button.toggle-button .toggle .runner,
+    button,
+    .button,
+    .input-field,
+    .dropdown {
+        transition-duration: 0.01ms !important;
+    }
 }

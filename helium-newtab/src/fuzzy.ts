@@ -28,6 +28,7 @@ export function score(q: string, t: string): number {
  * counts a little less, as a lone URL match does.
  */
 export function scoreEither(q: string, title: string, url: string): number {
+  if (!q.includes(' ')) return Math.max(tokenScore(q, title), tokenScore(q, url) * 0.95);
   let sum = 0;
   let n = 0;
   for (const tok of q.split(' ')) {

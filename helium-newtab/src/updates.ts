@@ -6,7 +6,8 @@ const CHECKED = "update-checked";
 const DISMISSED = "update-dismissed";
 const DAY = 864e5;
 
-export type Notice = { kind: "updated" | "available"; version: string; url: string };
+/** `thanks`: the first 2.x after a 1.x, the update made from what people asked for */
+export type Notice = { kind: "updated" | "available"; version: string; url: string; thanks?: boolean };
 
 const read = (key: string) => {
     try {
@@ -46,7 +47,8 @@ export function updatedNotice(): Notice | null {
     if (!now) return null;
     const seen = read(SEEN);
     if (!seen) write(SEEN, now);
-    return seen && seen !== now ? { kind: "updated", version: now, url: release(now) } : null;
+    if (!seen || seen === now) return null;
+    return { kind: "updated", version: now, url: release(now), thanks: parseInt(seen, 10) < 2 && parseInt(now, 10) === 2 };
 }
 
 export function dismiss(notice: Notice) {

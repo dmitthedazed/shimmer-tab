@@ -2,7 +2,7 @@
     // Folders as pages (Settings → Shortcuts → Folders as tabs), like the tabs of a speed dial:
     // the loose shortcuts are the first page, every top-level folder is another. Folders inside
     // a folder still open as a window.
-    import type { ComponentProps } from "svelte";
+    import { untrack, type ComponentProps } from "svelte";
     import { t } from "./i18n";
     import { pop } from "./motion";
     import Shortcuts from "./Shortcuts.svelte";
@@ -21,6 +21,27 @@
     let main: Shortcuts | undefined = $state();
     let page: Shortcuts | undefined = $state();
     let strip: HTMLElement | undefined = $state();
+    let tablist: HTMLElement | undefined = $state();
+    let tabListW = $state(0);
+    let indicator: { x: number; y: number; w: number; h: number } | null = $state(null);
+    let tabAnimate = $state(false);
+
+    $effect(() => {
+        void tabListW;
+        void folders.length;
+        // track every tab title so renaming any tab smoothly updates position and width
+        void folders.map((f) => f.title).join("\0");
+        void at;
+        const active = tablist?.querySelector<HTMLButtonElement>('[aria-selected="true"]');
+        const next = active
+            ? { x: active.offsetLeft, y: active.offsetTop, w: active.offsetWidth, h: active.offsetHeight }
+            : null;
+        indicator = next;
+        if (next && !untrack(() => tabAnimate)) {
+            const raf = requestAnimationFrame(() => (tabAnimate = true));
+            return () => cancelAnimationFrame(raf);
+        }
+    });
 
     /** the n-th link (from 0) on the page that is showing, for the number keys */
     export function linkAt(n: number): Shortcut | undefined {
@@ -87,7 +108,16 @@
     <div class="page" bind:clientHeight={height}>
         {#if folders.length || !readonly}
             <div class="strip" bind:this={strip}>
-                <div class="tabs" role="tablist" tabindex="-1" aria-label={t("folders")} {onkeydown}>
+                <div class="tabs" role="tablist" tabindex="-1" aria-label={t("folders")} bind:this={tablist} bind:clientWidth={tabListW} {onkeydown}>
+                    {#if indicator}
+                        <span
+                            class={["tab-indicator", tabAnimate && "animate"]}
+                            style:transform="translate3d({indicator.x}px, {indicator.y}px, 0)"
+                            style:width="{indicator.w}px"
+                            style:height="{indicator.h}px"
+                            aria-hidden="true"
+                        ></span>
+                    {/if}
                     <button
                         type="button"
                         role="tab"
@@ -117,8 +147,8 @@
                 </div>
                 {#if !readonly}
                     {#if at >= 0}
-                        <button type="button" class="tool" title={t("edit_folder")} aria-label={t("edit_name", { name: name(items[at]) })} onclick={() => main?.edit(at)} transition:pop>
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3" /></svg>
+                        <button type="button" class="tool" title={t("edit_folder")} aria-label={t("edit_name", { name: name(items[at]) })} onclick={() => main?.edit(at)} transition:pop={{ from: 0.78, duration: 160 }}>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /><path d="M12 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /><path d="M19 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /></svg>
                         </button>
                     {/if}
                     <button type="button" class="tool" title={t("new_folder")} aria-label={t("new_folder")} onclick={() => main?.addFolder()}>
@@ -142,20 +172,22 @@
         />
         {#if at >= 0}
             {#key current}
-                <Shortcuts
-                    {...rest}
-                    bind:this={page}
-                    bind:items={() => items[at]?.items ?? [], (v) => at >= 0 && (items[at].items = v)}
-                    {readonly}
-                    {onchange}
-                    label={name(items[at])}
-                    depth={1}
-                    onmoveout={(moved) => {
-                        items.push(moved);
-                        onchange?.();
-                    }}
-                    ondragitem={(i) => (dragged = i)}
-                />
+                <div class="tab-page" in:pop={{ from: 0.985, y: 4, duration: 180 }}>
+                    <Shortcuts
+                        {...rest}
+                        bind:this={page}
+                        bind:items={() => items[at]?.items ?? [], (v) => at >= 0 && (items[at].items = v)}
+                        {readonly}
+                        {onchange}
+                        label={name(items[at])}
+                        depth={1}
+                        onmoveout={(moved) => {
+                            items.push(moved);
+                            onchange?.();
+                        }}
+                        ondragitem={(i) => (dragged = i)}
+                    />
+                </div>
             {/key}
         {/if}
     </div>
@@ -175,8 +207,15 @@
         gap: 14px;
     }
 
+    .tab-page {
+        display: flex;
+        justify-content: var(--align, center);
+        width: 100%;
+    }
+
     .strip,
     .tabs {
+        position: relative;
         display: flex;
         flex-wrap: wrap;
         align-items: center;
@@ -186,26 +225,46 @@
         max-width: 100%;
     }
 
+    .tab-indicator {
+        position: absolute;
+        top: 0;
+        left: 0;
+        border-radius: 10px;
+        background: var(--helium-elevated-10);
+        box-shadow: inset 0 0 0 1px var(--helium-elevated-10);
+        pointer-events: none;
+    }
+
+    .tab-indicator.animate {
+        transition:
+            transform calc(0.24s * var(--motion, 1)) var(--ease-out),
+            width calc(0.24s * var(--motion, 1)) var(--ease-out),
+            height calc(0.24s * var(--motion, 1)) var(--ease-out);
+    }
+
     .tab,
     .tool {
+        position: relative;
         min-height: 32px;
         border: none;
         border-radius: 10px;
-        background: none;
+        background: none !important;
         color: var(--secondary);
         font: inherit;
         font-size: 14px;
         cursor: pointer;
         transition:
-            background-color calc(0.2s * var(--motion, 1)),
-            color calc(0.2s * var(--motion, 1));
+            background-color calc(0.16s * var(--motion, 1)) var(--ease-out),
+            color calc(0.16s * var(--motion, 1)) var(--ease-out),
+            transform calc(0.16s * var(--motion, 1)) var(--ease-out);
     }
 
     .tab {
         display: block;
         max-width: 180px;
         padding: 0 12px !important;
-        overflow: hidden;
+        overflow: clip;
+        overflow-clip-margin: 24px;
         white-space: nowrap;
         text-overflow: ellipsis;
     }
@@ -218,25 +277,29 @@
         color: var(--tertiary);
     }
 
+    .tool:active {
+        transform: scale(0.92);
+    }
+
     .tool svg {
         width: 16px;
         height: 16px;
     }
 
-    .tab:hover,
+    .tab:hover:not([aria-selected="true"]),
     .tool:hover {
         color: var(--primary);
-        background: var(--helium-elevated-7);
+        background: var(--helium-elevated-7) !important;
     }
 
     .tab[aria-selected="true"] {
         color: var(--primary);
-        background: var(--helium-elevated-10);
     }
 
     .tab.over {
         color: var(--primary);
-        background: var(--helium-elevated-20);
+        background: var(--helium-elevated-20) !important;
+        box-shadow: inset 0 0 0 1.5px var(--helium-elevated);
     }
 
     .tab:focus-visible,
@@ -250,8 +313,16 @@
     }
 
     /* on a bright picture the plates darken with the halo, like the ones under the icons */
-    :global(:root[data-picture]) .tab[aria-selected="true"],
+    :global(:root[data-picture]) .tab-indicator,
     :global(:root[data-picture]) .tool {
-        background: color-mix(in srgb, var(--background) calc(var(--halo) * 100%), var(--helium-elevated-10));
+        background: color-mix(in srgb, var(--veil) calc(var(--halo) * 100%), var(--helium-elevated-10)) !important;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .tab-indicator.animate,
+        .tab,
+        .tool {
+            transition: none;
+        }
     }
 </style>

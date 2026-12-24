@@ -14,10 +14,12 @@ import { greetingTable } from "./i18n";
 type Ctx = { y: number; m: number; d: number; dow: number; h: number; yday: number; easter: [number, number]; lunarNewYear: boolean };
 
 // another language is another table with the same keys
-// the lines live in locales/en.json (and its translations), one list per pool
-const en = greetingTable(enLocale.greetings);
+// the lines live in locales/en.json (and its translations), one list per pool;
+// resolved lazily so initI18n() loads the active locale first
+let en: typeof enLocale.greetings | null = null;
+const table = () => (en ??= greetingTable(enLocale.greetings));
 
-type Pool = keyof typeof en;
+type Pool = keyof typeof enLocale.greetings;
 
 const night = (c: Ctx) => c.h < 5;
 const at = (from: number, to: number) => (c: Ctx) => c.h >= from && c.h < to;
@@ -59,6 +61,7 @@ const rules: [Pool, number, (c: Ctx) => boolean][] = [
 
     ["newYear", HOLIDAY, on(1, 1)],
     ["newYearsEve", HOLIDAY, on(12, 31)],
+    ["newYearSoon", COMBO, (c) => c.m === 12 && c.d >= 27 && c.d <= 30],
     ["winter", HOLIDAY, (c) => c.m === 12 && c.d >= 24 && c.d <= 26],
     ["valentine", HOLIDAY, on(2, 14)],
     ["leapDay", HOLIDAY, on(2, 29)],
@@ -95,10 +98,11 @@ const LUNAR_NEW_YEAR: Record<number, [number, number]> = {
     2026: [2, 17], 2027: [2, 6], 2028: [1, 26], 2029: [2, 13], 2030: [2, 3],
     2031: [1, 23], 2032: [2, 11], 2033: [1, 31], 2034: [2, 19], 2035: [2, 8],
 };
-const chinese = new Intl.DateTimeFormat("en-u-ca-chinese", { month: "numeric", day: "numeric" });
+let chinese: Intl.DateTimeFormat | undefined;
 function isLunarNewYear(date: Date) {
     const known = LUNAR_NEW_YEAR[date.getFullYear()];
     if (known) return date.getMonth() + 1 === known[0] && date.getDate() === known[1];
+    chinese ??= new Intl.DateTimeFormat("en-u-ca-chinese", { month: "numeric", day: "numeric" });
     const parts = chinese.formatToParts(date);
     return parts.find((p) => p.type === "month")?.value === "1" && parts.find((p) => p.type === "day")?.value === "1";
 }
@@ -118,16 +122,17 @@ const fill = (text: string, c: Ctx) => text.replace("{year}", String(c.y)).repla
 
 /** One line for this moment, never `previousId` again; `random` makes it deterministic. */
 export function pickGreeting(date: Date, previousId?: string | null, random = Math.random): Greeting {
+    const g = table();
     const c = context(date);
     const pools = rules.flatMap(([pool, weight, when]) => {
         if (!when(c)) return [];
-        const ids = en[pool].map((_, i) => `${pool}.${i}`).filter((id) => id !== previousId);
+        const ids = g[pool].map((_, i) => `${pool}.${i}`).filter((id) => id !== previousId);
         return ids.length ? [{ pool, weight, ids }] : [];
     });
     let x = random() * pools.reduce((sum, p) => sum + p.weight, 0);
     const p = pools.find((p) => (x -= p.weight) < 0) ?? pools[0];
     const id = p.ids[Math.floor(random() * p.ids.length)];
-    return { id, text: fill(en[p.pool][Number(id.slice(p.pool.length + 1))], c) };
+    return { id, text: fill(g[p.pool][Number(id.slice(p.pool.length + 1))], c) };
 }
 
 /** how long one line is kept, so opening tabs in a row doesn't reroll it */
@@ -145,7 +150,7 @@ export function holdGreeting(date: Date, saved?: Held | null, random = Math.rand
     if (saved && now >= saved.at && now - saved.at < HOLD) {
         const c = context(date);
         const pool = saved.id.slice(0, saved.id.lastIndexOf("."));
-        const text = en[pool as Pool]?.[Number(saved.id.slice(pool.length + 1))];
+        const text = table()[pool as Pool]?.[Number(saved.id.slice(pool.length + 1))];
         if (text && rules.some(([name, , when]) => name === pool && when(c))) {
             return { id: saved.id, text: fill(text, c), held: saved };
         }

@@ -1,9 +1,10 @@
 <script lang="ts">
     import { openInternal } from "./open";
     import { t } from "./i18n";
-    import { Button, Input, Text } from "@imput/helium-prism";
+    import { Text } from "@imput/helium-prism";
     import { cubicOut } from "svelte/easing";
-    import { flip, pop, slide } from "./motion";
+    import { flip, panelPop, pop, slide } from "./motion";
+    import { trapFocus } from "./focusTrap";
 
     // names fold away under the icon instead of popping out
     function collapse(node: Element) {
@@ -14,10 +15,12 @@
     }
     import SiteIcon from "./SiteIcon.svelte";
     import { forgetIcon } from "./icons";
-    import { addIcon, IconError } from "./customIcons";
     import { offerUndo } from "./undo.svelte";
-    import { cleanIcon, isFolder, normalizeUrl, type Shortcut } from "./storage.svelte";
+    import { isFolder, type Shortcut } from "./storage.svelte";
     import Self from "./Shortcuts.svelte";
+
+    let dialogView: Promise<typeof import("./ShortcutDialog.svelte")> | undefined;
+    const loadDialog = () => (dialogView ??= import("./ShortcutDialog.svelte"));
 
     type Props = {
         items: Shortcut[];
@@ -71,21 +74,10 @@
     }: Props = $props();
 
     let editing: number | null = $state(null); // index, or -1 for a new one
-    let title = $state("");
-    let url = $state("");
+    /** the new one starts as a folder */
     let asFolder = $state(false);
-    /** the dialog's icon choice (Shortcut.icon), "" for automatic */
-    let iconRef = $state("");
-    /** address typed for "another site's icon" */
-    let iconSite = $state("");
-    let iconSiteShown = $state(false);
-    let iconError = $state("");
-    let iconBusy = $state(false);
-    let fileInput: HTMLInputElement | undefined = $state();
     /** the folder whose contents are showing */
     let inside: number | null = $state(null);
-    let urlInput: HTMLInputElement | undefined = $state();
-    let titleInput: HTMLInputElement | undefined = $state();
     let dragFrom: number | null = $state(null);
     let dragOver: number | null = $state(null);
     let altHeld = $state(false);
@@ -94,14 +86,19 @@
 
     $effect(() => panel?.focus());
 
-    // stable keys for animate:flip, even if the same URL is pinned twice
-    const keyed = $derived(
-        items.map((item, i) => ({
-            item,
-            i,
-            key: `${item.url || `folder:${item.title}`}#${items.slice(0, i).filter((x) => x.url === item.url).length}`,
-        })).filter(({ item }) => !hideFolders || !isFolder(item)),
-    );
+    // stable keys for animate:flip in O(n), even if the same URL is pinned twice
+    const keyed = $derived.by(() => {
+        const seen = new Map<string, number>();
+        const out: { item: Shortcut; i: number; key: string }[] = [];
+        for (let i = 0; i < items.length; i++) {
+            const item = items[i];
+            const base = item.url || `folder:${item.title}`;
+            const n = seen.get(item.url) ?? 0;
+            seen.set(item.url, n + 1);
+            if (!hideFolders || !isFolder(item)) out.push({ item, i, key: `${base}#${n}` });
+        }
+        return out;
+    });
 
     const host = (u: string) => {
         try {
@@ -111,26 +108,15 @@
         }
     };
 
-    function open(i: number) {
+    function open(i: number, folder = false) {
         editing = i;
-        asFolder = i >= 0 && isFolder(items[i]);
-        title = i >= 0 ? items[i].title : "";
-        url = i >= 0 ? items[i].url : "";
-        iconRef = (i >= 0 && items[i].icon) || "";
-        iconSite = iconRef.startsWith("site:") ? iconRef.slice(5) : "";
-        iconSiteShown = !!iconSite;
-        iconError = "";
-        queueMicrotask(() => (asFolder ? titleInput : urlInput)?.focus());
+        asFolder = folder;
     }
 
     /** the dialog for the item at `i`, from outside */
     export const edit = (i: number) => open(i);
 
-    export function addFolder() {
-        open(-1);
-        asFolder = true;
-        queueMicrotask(() => titleInput?.focus());
-    }
+    export const addFolder = () => open(-1, true);
 
     export function endDrag() {
         dragFrom = dragOver = null;
@@ -140,62 +126,23 @@
         editing = null;
     }
 
-    /** a picked, pasted or dropped picture becomes the icon (stored now, used on Save) */
-    async function useImage(file: File | Blob | null | undefined) {
-        if (!file) return;
-        iconError = "";
-        iconBusy = true;
-        try {
-            iconRef = await addIcon(file);
-            iconSite = "";
-            iconSiteShown = false;
-        } catch (e) {
-            iconError = t(e instanceof IconError && e.reason === "too_big" ? "icon_too_big" : "icon_not_read");
-        } finally {
-            iconBusy = false;
-        }
-    }
-
-    const imageIn = (data: DataTransfer | null) =>
-        [...(data?.items ?? [])].find((x) => x.kind === "file" && x.type.startsWith("image/"))?.getAsFile();
-
-    /** the typed address as a `site:` icon, once it looks like an address */
-    function applySite() {
-        const site = iconSite.trim() ? cleanIcon(`site:${normalizeUrl(iconSite) ?? ""}`) : undefined;
-        if (site) iconRef = site;
-        else if (iconRef.startsWith("site:")) iconRef = "";
-    }
-
-    // what the dialog previews: the link's own address once it is a real one, so typing
-    // doesn't send a lookup per keystroke; a new link shows only a chosen icon
-    const previewUrl = $derived(editing !== null && editing >= 0 && !asFolder ? items[editing]?.url ?? "" : "");
-
-    function submit(e: SubmitEvent) {
-        e.preventDefault();
-        if (asFolder && editing !== null) {
-            const name = title.trim() || t("folder");
-            if (editing >= 0) items[editing].title = name;
+    function save(entry: Shortcut) {
+        const i = editing;
+        close();
+        if (i === null) return;
+        if (i >= 0) {
+            if (isFolder(entry)) items[i].title = entry.title;
             else {
-                items.push({ title: name, url: "", items: [] });
+                if (items[i].url !== entry.url) forgetIcon(items[i].url);
+                items[i] = entry;
+            }
+        } else {
+            items.push(entry);
+            if (isFolder(entry)) {
                 if (onfolder) onfolder(items.length - 1);
                 else inside = items.length - 1;
             }
-            close();
-            onchange?.();
-            return;
         }
-        const normalized = normalizeUrl(url);
-        if (!normalized || editing === null) return;
-        if (iconSiteShown) applySite();
-        const icon = cleanIcon(iconRef);
-        const entry: Shortcut = { title: title.trim() || host(normalized), url: normalized, ...(icon && { icon }) };
-        if (editing >= 0) {
-            if (items[editing].url !== normalized) forgetIcon(items[editing].url);
-            items[editing] = entry;
-        } else {
-            items.push(entry);
-        }
-        close();
         onchange?.();
     }
 
@@ -256,12 +203,13 @@
 />
 
 {#if !hidden}
-<nav bind:this={nav} class={["shortcuts", !titles && "compact", titles && fullNames && "full"]} aria-label={label}>
+<nav bind:this={nav} class="shortcuts-nav" aria-label={label}>
+    <div class={["shortcuts", !titles && "compact", titles && fullNames && "full"]} role="list">
     {#each keyed as { item, i, key }, n (key)}
         <div
-            class={["tile-wrap", dragFrom === i && "dragging", dragOver === i && dragFrom !== i && "over"]}
-            animate:flip={{ duration: 200, easing: cubicOut }}
-            transition:pop
+            class={["tile-wrap", dragFrom === i && "dragging", dragOver === i && dragFrom !== i && "over", dragOver === i && dragFrom !== i && isFolder(item) && "over-folder"]}
+            animate:flip={{ duration: 200 }}
+            transition:pop={{ from: 0.9, duration: 180 }}
             role="listitem"
             draggable={!readonly}
             ondragstart={(e) => {
@@ -282,7 +230,7 @@
             }}
             ondragend={(e) => {
                 // let go outside the folder window: the tile leaves the folder
-                const panel = nav?.closest(".folder")?.getBoundingClientRect();
+                const panel = onmoveout ? nav?.closest(".folder")?.getBoundingClientRect() : null;
                 const out = panel && (e.clientX < panel.left || e.clientX > panel.right || e.clientY < panel.top || e.clientY > panel.bottom);
                 if (onmoveout && out && dragFrom !== null && !isFolder(items[dragFrom])) moveOut(dragFrom);
                 dragFrom = dragOver = null;
@@ -298,6 +246,8 @@
                             {:else}
                                 <span class="mini-folder"></span>
                             {/if}
+                        {:else}
+                            <svg class="empty-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2" /></svg>
                         {/each}
                     </span>
                     {#if titles}
@@ -314,19 +264,19 @@
             </a>
             {/if}
             {#if !readonly}
-                <button type="button" class="circle edit" aria-label={t("edit_name", { name: item.title })} onclick={() => open(i)}>
+                <button type="button" class="circle edit" aria-label={t("edit_name", { name: item.title || (isFolder(item) ? t("folder") : host(item.url)) })} onpointerenter={loadDialog} onfocus={loadDialog} onclick={() => open(i)}>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /><path d="M12 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /><path d="M19 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /></svg>
                 </button>
             {/if}
             {#if numbers && altHeld && n < 9 && !isFolder(item)}
-                <span class="hint" aria-hidden="true" transition:pop>{n + 1}</span>
+                <span class="hint" aria-hidden="true" transition:pop={{ from: 0.7, duration: 140 }}>{n + 1}</span>
             {/if}
         </div>
     {/each}
 
     {#if !readonly}
-        <div class="tile-wrap" transition:pop>
-            <button type="button" class="transparent tile add" onclick={() => open(-1)}>
+        <div class="tile-wrap" role="listitem" transition:pop>
+            <button type="button" class="transparent tile add" onpointerenter={loadDialog} onfocus={loadDialog} onclick={() => open(-1)}>
                 <span class="add-icon" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
                 </span>
@@ -336,123 +286,29 @@
             </button>
         </div>
     {/if}
+    </div>
 </nav>
 {/if}
 
 {#if editing !== null}
-    <div class="scrim" role="presentation" onclick={close} transition:pop={{ from: 1 }}></div>
-    <form
-        class="dialog"
-        onsubmit={submit}
-        transition:pop
-        onpaste={(e) => {
-            const file = !asFolder && imageIn(e.clipboardData);
-            if (!file) return;
-            e.preventDefault();
-            useImage(file);
-        }}
-        ondragover={(e) => !asFolder && e.dataTransfer?.types.includes("Files") && e.preventDefault()}
-        ondrop={(e) => {
-            const file = !asFolder && imageIn(e.dataTransfer);
-            if (!file) return;
-            e.preventDefault();
-            useImage(file);
-        }}
-    >
-        <Text variant="subheading">
-            {asFolder ? (editing >= 0 ? t("edit_folder") : t("new_folder")) : editing >= 0 ? t("edit_shortcut") : t("add_shortcut")}
-        </Text>
-        {#if !asFolder}
-            <div class="icon-row">
-                <span class="icon-preview" aria-hidden="true">
-                    {#if previewUrl || iconRef}
-                        <SiteIcon url={previewUrl || url} title={title || host(url)} {contained} {tint} custom={iconRef} auto={!!previewUrl} />
-                    {:else}
-                        <span class="icon-empty"></span>
-                    {/if}
-                </span>
-                <span class="icon-buttons">
-                    <Button disabled={iconBusy} onclick={() => fileInput?.click()}>{t("upload_icon")}</Button>
-                    {#if iconRef}
-                        <Button
-                            transparent
-                            onclick={() => {
-                                iconRef = iconSite = iconError = "";
-                                iconSiteShown = false;
-                            }}>{t("reset_icon")}</Button
-                        >
-                    {:else if !iconSiteShown}
-                        <Button transparent onclick={() => (iconSiteShown = true)}>{t("icon_from_site")}</Button>
-                    {/if}
-                </span>
-                <input
-                    bind:this={fileInput}
-                    class="file"
-                    type="file"
-                    accept="image/*"
-                    tabindex="-1"
-                    aria-hidden="true"
-                    onchange={(e) => {
-                        const input = e.currentTarget;
-                        useImage(input.files?.[0]);
-                        input.value = "";
-                    }}
-                />
-            </div>
-            {#if iconSiteShown}
-                <Input
-                    bind:value={iconSite}
-                    aria-label={t("icon_from_site")}
-                    placeholder={t("icon_site_placeholder")}
-                    spellcheck="false"
-                    autocapitalize="off"
-                    onchange={applySite}
-                />
-            {/if}
-            {#if iconError}
-                <p class="icon-note error" role="alert">{iconError}</p>
-            {:else if !iconSiteShown}
-                <!-- gone while the address is typed: were it to go when that is applied, on blur, the
-                     dialog would shift under a click on Save -->
-                <p class="icon-note">{t("icon_hint")}</p>
-            {/if}
-        {/if}
-        <Input bind:value={title} bind:input={titleInput} aria-label={t("name")} placeholder={t("name")} />
-        {#if !asFolder}
-            <Input
-                bind:value={url}
-                bind:input={urlInput}
-                aria-label={t("address")}
-                placeholder="example.com"
-                spellcheck="false"
-                autocapitalize="off"
-            />
-        {/if}
-        <div class="actions">
-            {#if editing >= 0}
-                <Button transparent onclick={() => remove(editing!)}>{t("remove")}</Button>
-                {#if onmoveout && !asFolder}
-                    <Button transparent onclick={() => moveOut(editing!)}>{t("move_out")}</Button>
-                {/if}
-            {:else if depth < 2}
-                <Button
-                    transparent
-                    onclick={() => {
-                        asFolder = !asFolder;
-                        queueMicrotask(() => (asFolder ? titleInput : urlInput)?.focus());
-                    }}>{asFolder ? t("add_shortcut") : t("new_folder")}</Button
-                >
-            {/if}
-            <span class="spacer"></span>
-            <Button onclick={close}>{t("cancel")}</Button>
-            <Button primary type="submit" disabled={!asFolder && !normalizeUrl(url)}>{t("save")}</Button>
-        </div>
-    </form>
+    {#await loadDialog() then { default: ShortcutDialog }}
+        <ShortcutDialog
+            item={editing >= 0 ? items[editing] : null}
+            folder={asFolder}
+            folders={depth < 2}
+            {contained}
+            {tint}
+            onsave={save}
+            onclose={close}
+            onremove={() => remove(editing!)}
+            onmoveout={onmoveout && (() => moveOut(editing!))}
+        />
+    {/await}
 {/if}
 
 {#if inside !== null && items[inside] && isFolder(items[inside])}
-    <div class="scrim" role="presentation" onclick={() => (inside = null)} transition:pop={{ from: 1 }}></div>
-    <div bind:this={panel} class="folder" role="dialog" aria-modal="true" aria-label={items[inside].title || t("folder")} tabindex="-1" transition:pop>
+    <div class="scrim" role="presentation" onclick={() => (inside = null)} transition:pop={{ from: 1, duration: 180 }}></div>
+    <div bind:this={panel} {@attach trapFocus} class="folder" role="dialog" aria-modal="true" aria-label={items[inside].title || t("folder")} tabindex="-1" transition:panelPop>
         <Text variant="subheading">{items[inside].title || t("folder")}</Text>
         <Self
             bind:items={items[inside].items!}
@@ -473,6 +329,12 @@
 {/if}
 
 <style>
+    .shortcuts-nav {
+        display: flex;
+        justify-content: var(--align, center);
+        width: min(100%, 800px);
+    }
+
     /* flex, not grid: tiles change width smoothly and the row reflows with them */
     .shortcuts {
         display: flex;
@@ -480,12 +342,12 @@
         justify-content: center;
         gap: 6px;
         /* room for 8 tiles in a row */
-        width: min(100%, 800px);
+        width: 100%;
     }
 
     .tile-wrap {
         position: relative;
-        transition: opacity calc(0.2s * var(--motion, 1));
+        transition: opacity calc(0.18s * var(--motion, 1)) var(--ease-out);
     }
 
     .tile-wrap.dragging {
@@ -499,11 +361,11 @@
         gap: 0;
         width: 92px;
         transition:
-            background-color calc(0.2s * var(--motion, 1)),
-            transform calc(0.2s * var(--motion, 1)),
-            color calc(0.2s * var(--motion, 1)),
-            width calc(0.25s * var(--motion, 1)) ease,
-            padding calc(0.25s * var(--motion, 1)) ease;
+            background-color calc(0.18s * var(--motion, 1)) var(--ease-out),
+            transform calc(0.18s * var(--motion, 1)) var(--ease-out),
+            color calc(0.18s * var(--motion, 1)) var(--ease-out),
+            width calc(0.24s * var(--motion, 1)) var(--ease-out),
+            padding calc(0.24s * var(--motion, 1)) var(--ease-out);
         min-height: 0;
         padding: 12px 6px 10px !important;
         border: none;
@@ -512,6 +374,21 @@
         font: inherit;
         text-decoration: none;
         cursor: pointer;
+    }
+
+    .tile :global(.site-icon),
+    .tile .add-icon,
+    .tile .folder-icon {
+        transition:
+            scale calc(0.2s * var(--motion, 1)) var(--ease-out),
+            background-color calc(0.18s * var(--motion, 1)) var(--ease-out),
+            box-shadow calc(0.18s * var(--motion, 1)) var(--ease-out);
+    }
+
+    .tile:hover:not(:active) :global(.site-icon),
+    .tile:hover:not(:active) .add-icon,
+    .tile:hover:not(:active) .folder-icon {
+        scale: 1.035;
     }
 
     .compact .tile {
@@ -523,8 +400,9 @@
         color: var(--primary);
     }
 
-    .tile-wrap.over .tile {
+    .tile-wrap.over:not(.over-folder) .tile {
         background-color: var(--helium-elevated-10);
+        box-shadow: inset 0 0 0 1.5px var(--helium-elevated-25);
     }
 
     .tile:focus-visible {
@@ -534,7 +412,9 @@
     .title {
         margin-top: 8px;
         max-width: 100%;
-        overflow: hidden;
+        /* clip with a margin: hidden would cut the halo into a box around the name */
+        overflow: clip;
+        overflow-clip-margin: 24px;
         font-size: 13px;
         white-space: nowrap;
         text-overflow: ellipsis;
@@ -562,18 +442,18 @@
     }
 
     :global(:root[data-picture]) .tile :global(.site-icon:not(.contained) img) {
-        filter: drop-shadow(0 0 2px var(--halo-ink));
+        filter: drop-shadow(0 0 9px var(--halo-soft));
     }
 
     /* the plate under "+" darkens with the halo, so the icon holds on a bright picture */
     :global(:root[data-picture]) .add-icon,
     :global(:root[data-picture]) .folder-icon {
-        background: color-mix(in srgb, var(--background) calc(var(--halo) * 100%), var(--helium-elevated-7));
+        background: color-mix(in srgb, var(--veil) calc(var(--halo) * 100%), var(--helium-elevated-7));
     }
 
     :global(:root[data-picture]) .add:hover .add-icon,
     :global(:root[data-picture]) .tile:hover .folder-icon {
-        background: color-mix(in srgb, var(--background) calc(var(--halo) * 100%), var(--helium-elevated-10));
+        background: color-mix(in srgb, var(--veil) calc(var(--halo) * 100%), var(--helium-elevated-10));
     }
 
     .add-icon {
@@ -596,7 +476,7 @@
         stroke-width: 1.8;
     }
 
-    /* small Prism circle button, appears like a tooltip */
+    /* small Prism circle button, appears after a brief hover intent delay */
     .edit {
         --size: 26px;
         position: absolute;
@@ -604,10 +484,13 @@
         right: 2px;
         color: var(--secondary);
         background-color: var(--background) !important;
-        box-shadow: 0 0 0 1px var(--helium-elevated-10), 0 2px 6px var(--tooltip-shadow);
+        box-shadow: 0 0 0 1px var(--surface-edge), var(--shadow-control);
         opacity: 0;
-        scale: 0.8;
-        transition: opacity calc(0.15s * var(--motion, 1)), scale calc(0.15s * var(--motion, 1)), color calc(0.2s * var(--motion, 1));
+        scale: 0.82;
+        transition:
+            opacity calc(0.14s * var(--motion, 1)) var(--ease-out),
+            scale calc(0.14s * var(--motion, 1)) var(--ease-out),
+            color calc(0.16s * var(--motion, 1)) var(--ease-out);
     }
 
     .edit svg {
@@ -615,29 +498,47 @@
         height: 16px;
     }
 
-    /* the number key for this tile, shown only while Alt is held */
+    /* machined keycap badge for shortcut numbers, shown only while Alt is held */
     .hint {
         position: absolute;
-        top: 2px;
-        left: 2px;
+        top: 3px;
+        left: 3px;
         z-index: 1;
         display: grid;
         place-items: center;
         width: 18px;
         height: 18px;
-        border-radius: 50%;
+        border-radius: 6px;
         font-size: 11px;
         font-weight: 600;
+        font-variant-numeric: tabular-nums;
         line-height: 1;
         color: var(--background);
-        background-color: var(--secondary);
+        background-color: var(--primary);
+        box-shadow: var(--shadow-control);
         pointer-events: none;
     }
 
     .tile-wrap:hover .edit,
+    .tile-wrap:has(:focus-visible) .edit,
     .edit:focus-visible {
         opacity: 1;
         scale: 1;
+    }
+
+    .tile-wrap:hover .edit {
+        transition-delay: calc(60ms * var(--motion, 1));
+    }
+
+    .edit:focus-visible {
+        transition-delay: 0ms;
+    }
+
+    @media (hover: none) {
+        .edit {
+            opacity: 0.85;
+            scale: 1;
+        }
     }
 
     .edit:hover {
@@ -648,29 +549,11 @@
         position: fixed;
         inset: 0;
         z-index: 10;
-        background: rgb(0 0 0 / 0.2);
+        background: var(--surface-scrim);
     }
 
-    /* same surface as the settings panel */
-    .dialog {
-        position: fixed;
-        top: 50%;
-        left: 50%;
-        z-index: 11;
-        display: flex;
-        flex-direction: column;
-        gap: var(--gap-2);
-        width: min(calc(100vw - 32px), 380px);
-        padding: var(--gap-4);
-        border-radius: var(--card-border-radius);
-        background: var(--background);
-        outline: 1.5px solid var(--helium-elevated-10);
-        outline-offset: -1.5px;
-        box-shadow: 4px 4px 24px 0 var(--tooltip-shadow);
-        translate: -50% -50%;
-    }
-
-    /* no translate: the dialogs of the list inside are fixed too, and must stay relative to the window */
+    /* no transform/backdrop-filter on .folder itself: fixed dialogs inside must stay
+       relative to the viewport. Glass lives on ::before behind the children instead. */
     .folder {
         position: fixed;
         inset: 0;
@@ -687,10 +570,20 @@
         margin: auto;
         padding: var(--gap-4);
         border-radius: var(--card-border-radius);
-        background: var(--background);
-        outline: 1.5px solid var(--helium-elevated-10);
+        outline: 1.5px solid var(--surface-edge);
         outline-offset: -1.5px;
-        box-shadow: 4px 4px 24px 0 var(--tooltip-shadow);
+        box-shadow: var(--surface-shadow-glass);
+    }
+
+    .folder::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        border-radius: inherit;
+        background: var(--surface-dialog-bg);
+        backdrop-filter: var(--glass-filter);
+        pointer-events: none;
     }
 
     .folder-icon {
@@ -703,7 +596,17 @@
         height: 48px;
         border-radius: 14px;
         background: var(--helium-elevated-7);
-        transition: background-color calc(0.2s * var(--motion, 1)), scale calc(0.2s * var(--motion, 1));
+    }
+
+    .folder-icon:has(.empty-folder) {
+        grid-template-columns: auto;
+        grid-auto-rows: auto;
+    }
+
+    .empty-folder {
+        width: 22px;
+        height: 22px;
+        color: var(--tertiary);
     }
 
     .tile:hover .folder-icon {
@@ -711,8 +614,9 @@
     }
 
     /* a tile held over a folder goes into it */
-    .tile-wrap.over .folder-icon {
+    .tile-wrap.over-folder .folder-icon {
         background: var(--helium-elevated-15);
+        box-shadow: inset 0 0 0 1.5px var(--helium-elevated);
         scale: 1.08;
     }
 
@@ -723,61 +627,22 @@
         background: var(--helium-elevated-10);
     }
 
-    .dialog :global(h4),
     .folder > :global(h4) {
         margin: 0 0 4px;
         font-size: 18px;
         font-weight: 600;
     }
 
-    .icon-row {
-        display: flex;
-        align-items: center;
-        gap: var(--gap-2);
+    @media (prefers-reduced-motion: reduce) {
+        .tile-wrap,
+        .tile,
+        .tile :global(.site-icon),
+        .tile .add-icon,
+        .tile .folder-icon,
+        .edit,
+        .title {
+            transition: none;
+        }
     }
 
-    .icon-preview {
-        display: grid;
-        place-items: center;
-        flex-shrink: 0;
-        width: 56px;
-        height: 56px;
-    }
-
-    .icon-empty {
-        width: 48px;
-        height: 48px;
-        border-radius: 14px;
-        border: 1.5px dashed var(--helium-elevated-15);
-    }
-
-    .icon-buttons {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--gap-1);
-    }
-
-    .file {
-        display: none;
-    }
-
-    .icon-note {
-        margin: 0;
-        font-size: 13px;
-        color: var(--tertiary);
-    }
-
-    .icon-note.error {
-        color: var(--secondary);
-    }
-
-    .actions {
-        display: flex;
-        gap: var(--gap-1);
-        margin-top: var(--gap-2);
-    }
-
-    .spacer {
-        flex: 1;
-    }
 </style>

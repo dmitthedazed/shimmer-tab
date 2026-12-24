@@ -24,7 +24,10 @@
         const next = el ? { x: el.offsetLeft, w: el.offsetWidth } : null;
         indicator = next;
         // no slide-in on first paint (read without tracking to avoid a loop)
-        if (next && !untrack(() => animate)) requestAnimationFrame(() => (animate = true));
+        if (next && !untrack(() => animate)) {
+            const raf = requestAnimationFrame(() => (animate = true));
+            return () => cancelAnimationFrame(raf);
+        }
     });
 
     function pick(option: { value: T }) {
@@ -96,12 +99,15 @@
         border-radius: 11px;
         background: color-mix(in srgb, var(--helium-elevated) 14%, var(--background));
         box-shadow:
+            inset 0 1px 0 var(--surface-highlight),
             0 0 0 1px var(--helium-elevated-10),
-            0 1px 3px var(--tooltip-shadow);
+            var(--shadow-control);
     }
 
     .indicator.animate {
-        transition: transform calc(0.2s * var(--motion, 1)) ease, width calc(0.2s * var(--motion, 1)) ease;
+        transition:
+            transform calc(0.24s * var(--motion, 1)) var(--ease-out),
+            width calc(0.24s * var(--motion, 1)) var(--ease-out);
     }
 
     button {
@@ -111,16 +117,24 @@
         padding: 7px 10px;
         border: none;
         border-radius: 11px;
-        background: none;
+        /* beats Prism's fill for every button: only the chosen one is a chip */
+        background: none !important;
         color: var(--secondary);
         font: inherit;
         font-size: 14px;
+        min-height: 0;
         white-space: nowrap;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         cursor: pointer;
-        transition: color calc(0.2s * var(--motion, 1));
+        transition:
+            color calc(0.16s * var(--motion, 1)) var(--ease-out),
+            transform calc(0.16s * var(--motion, 1)) var(--ease-out);
+    }
+
+    button:active {
+        transform: scale(0.96);
     }
 
     button:hover,
@@ -138,7 +152,7 @@
 
     .small button {
         flex: none;
-        padding: 5px 10px;
+        padding: 6px 11px;
         border-radius: 8px;
         font-size: 13px;
     }
@@ -146,5 +160,12 @@
     button:focus-visible {
         outline: 2px solid var(--primary);
         outline-offset: -2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .indicator.animate,
+        button {
+            transition: none;
+        }
     }
 </style>

@@ -93,8 +93,13 @@ export function resolveBrowserId(
 }
 
 /** a picture as a data URL and nothing else: it ends up in CSS url() and in link hrefs */
-export const isSafeDataImage = (s: unknown): s is string =>
-    typeof s === "string" && /^data:image\/[a-z0-9.+-]+(?:;[a-z0-9=._-]+)*,[^\s"'()\\<>]*$/i.test(s);
+export const isSafeDataImage = (s: unknown): s is string => {
+    if (typeof s !== "string" || !s.startsWith("data:image/")) return false;
+    const comma = s.indexOf(",");
+    if (comma < 0) return false;
+    if (!/^data:image\/[a-z0-9.+-]+(?:;[a-z0-9=._-]+)*$/i.test(s.slice(0, comma))) return false;
+    return !/[\s"'()\\<>]/.test(s.slice(comma + 1));
+};
 
 export function encodeSvgDataUrl(svg: string): string {
     return `data:image/svg+xml,${encodeURIComponent(svg).replace(/['()]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}`;

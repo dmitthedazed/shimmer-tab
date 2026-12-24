@@ -130,7 +130,11 @@
         }
     });
     const letter = $derived((title || host).trim().charAt(0).toUpperCase() || "?");
-    const hue = $derived([...host].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7));
+    const hue = $derived.by(() => {
+        let h = 7;
+        for (let i = 0; i < host.length; i++) h = (h * 31 + host.charCodeAt(i)) % 360;
+        return h;
+    });
     const colorPlate = $derived(
         !!local?.internal &&
             !tint &&
@@ -176,6 +180,7 @@
             class={[icon.fullBleed && !plain && "app", tint && !maskFailed && "hidden"]}
             src={plain?.src ?? src}
             alt=""
+            decoding="async"
             draggable="false"
             style:transform={transform}
         />
@@ -238,8 +243,9 @@
         overflow: hidden;
         background: var(--icon-plate, #fff);
         box-shadow:
-            0 0 0 1px var(--icon-plate-edge, rgb(13 28 100 / 0.06)),
-            0 2px 8px rgb(13 28 100 / 0.08);
+            inset 0 1px 0 rgb(255 255 255 / 0.72),
+            0 0 0 1px var(--icon-plate-edge, rgb(0 0 0 / 0.06)),
+            var(--shadow-tile);
     }
 
     .contained img.app {
@@ -247,16 +253,22 @@
     }
 
     :global(:root[data-dark]) .contained {
-        --icon-plate: color-mix(in srgb, var(--helium-elevated) 12%, var(--background));
-        --icon-plate-edge: color-mix(in srgb, var(--helium-elevated) 10%, transparent);
-        box-shadow: 0 0 0 1px var(--icon-plate-edge);
+        --icon-plate: color-mix(in srgb, var(--primary) 12%, var(--background));
+        --icon-plate-edge: color-mix(in srgb, var(--primary) 10%, transparent);
+        box-shadow:
+            inset 0 1px 0 rgb(255 255 255 / 0.1),
+            0 0 0 1px var(--icon-plate-edge),
+            var(--shadow-tile);
     }
 
     @media (prefers-color-scheme: dark) {
-        .contained {
-            --icon-plate: color-mix(in srgb, var(--helium-elevated) 12%, var(--background));
-            --icon-plate-edge: color-mix(in srgb, var(--helium-elevated) 10%, transparent);
-            box-shadow: 0 0 0 1px var(--icon-plate-edge);
+        :global(:root:not([data-light])) .contained {
+            --icon-plate: color-mix(in srgb, var(--primary) 12%, var(--background));
+            --icon-plate-edge: color-mix(in srgb, var(--primary) 10%, transparent);
+            box-shadow:
+                inset 0 1px 0 rgb(255 255 255 / 0.1),
+                0 0 0 1px var(--icon-plate-edge),
+                var(--shadow-tile);
         }
     }
 
@@ -279,6 +291,10 @@
     .letter {
         background: var(--tint, oklch(0.62 0.13 var(--hue)));
         color: #fff;
+        font-size: calc(var(--size) * 0.44);
+        font-weight: 500;
+        line-height: 1;
+        letter-spacing: 0;
     }
 
     .local {
@@ -286,7 +302,7 @@
         flex-direction: column;
         justify-content: center;
         gap: calc(var(--size) * 0.02);
-        animation: appear calc(0.25s * var(--motion, 1)) ease;
+        animation: appear calc(0.25s * var(--motion, 1)) var(--ease-out);
     }
 
     .local svg {
@@ -294,9 +310,10 @@
         height: 46%;
     }
 
-    /* the browser's own pages wear Helium's blue */
+    /* the browser's own pages wear Helium's blue (and its paired ink so Black stays legible) */
     .internal {
         background: var(--tint, var(--helium-blue, #3450d1));
+        color: var(--white);
     }
 
     /* in color/custom mode the mark sits on a light plate, like an app icon */
@@ -322,7 +339,6 @@
 
     .letter.tint {
         color: var(--background);
-        font-size: calc(var(--size) * 0.44);
         font-weight: 600;
     }
 
@@ -330,6 +346,12 @@
         /* cached icons arrive within a frame or two; don't flash a placeholder for them */
         background: var(--helium-elevated-10);
         animation: pulse 1.2s ease-in-out 0.3s infinite;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .loading {
+            animation: none;
+        }
     }
 
     /* like Prism's CopyIcon swap; `scale` so the fit transform stays intact */

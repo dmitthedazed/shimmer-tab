@@ -10,7 +10,7 @@
     import PermToggle from "./PermToggle.svelte";
     import CustomBangs from "./CustomBangs.svelte";
 
-    let { settings = $bindable(), emphasize, advanced }: { settings: Settings; emphasize: () => void; advanced: boolean } = $props();
+    let { settings = $bindable(), emphasize }: { settings: Settings; emphasize: () => void } = $props();
 
     const engineOptions = [
         { value: "browser", label: t("browser_default") },
@@ -26,13 +26,9 @@
 </script>
 
 <List>
-    <Toggle bind:checked={settings.searchShown} onchange={emphasize} name={t("show_search_bar")} desc={t("show_search_bar_desc")} />
-    {#if !WEB}
-        <Toggle bind:checked={settings.focusSearch} onchange={emphasize} name={t("focus_search")} desc={t("focus_search_desc")} />
-    {/if}
     <Row name={t("search_engine")}>
         <Dropdown
-            width="196px"
+            width="166px"
             aria-label={t("search_engine")}
             value={settings.engine}
             options={engineOptions}
@@ -52,6 +48,8 @@
                     bind:value={settings.customEngine}
                     aria-label={t("custom_engine")}
                     placeholder="https://example.com/?q=%s"
+                    inputmode="url"
+                    autocapitalize="off"
                     spellcheck="false"
                 />
             </Row>
@@ -63,10 +61,8 @@
             request={askSuggest}
             onchange={emphasize}
             name={t("suggestions")}
-            desc={suggestEndpoint(settings.engine) ? t("suggestions_desc") : t("suggestions_pick_engine")}
+            desc={suggestEndpoint(settings.engine) ? t("suggestions_privacy") : t("suggestions_engines")}
         />
-    {/if}
-    {#if !WEB}
         <PermToggle
             bind:checked={settings.places}
             request={() => grant("places")}
@@ -75,15 +71,14 @@
             name={t("places")}
             desc={t("places_desc")}
         />
-    {/if}
-    {#if advanced}
-        <div class="more" transition:grow>
-            <Toggle bind:checked={settings.bangs} onchange={emphasize} name={t("bangs")} desc={t("yt_cats_w_helium")} />
-            <Toggle bind:checked={settings.answers} onchange={emphasize} name={t("answers")} desc={t("answers_desc")} />
-        </div>
+        <Toggle bind:checked={settings.focusSearch} onchange={emphasize} name={t("focus_search")} />
     {/if}
 </List>
 
-{#if advanced && settings.bangs}
-    <CustomBangs bind:settings />
-{/if}
+<List>
+    <Toggle bind:checked={settings.answers} onchange={emphasize} name={t("answers")} desc={t("answers_example")} />
+    <Toggle bind:checked={settings.bangs} onchange={emphasize} name={t("bangs")} desc={t("bangs_example")} />
+    {#if settings.bangs}
+        <CustomBangs bind:settings />
+    {/if}
+</List>

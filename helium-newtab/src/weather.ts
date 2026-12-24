@@ -83,26 +83,38 @@ function daysFrom(daily: Series): Weather["days"] {
     });
 }
 
-/** Last fetched weather for these settings, even if stale; for the first frame. */
-export function peekWeather(city: string, fahrenheit: boolean): Weather | null {
+let cachedRaw: string | null | undefined = undefined;
+let cachedObj: { key?: string; at?: number; weather?: Weather } | null = null;
+
+function readCache() {
     try {
-        const cached = JSON.parse(localStorage.getItem(CACHE) ?? "null");
-        return cached?.key === `${city.trim().toLowerCase()}|${fahrenheit}` ? cached.weather : null;
+        const raw = localStorage.getItem(CACHE);
+        if (raw === cachedRaw) return cachedObj;
+        cachedRaw = raw;
+        cachedObj = JSON.parse(raw ?? "null");
+        return cachedObj;
     } catch {
         return null;
     }
 }
 
+/** Last fetched weather for these settings, even if stale; for the first frame. */
+export function peekWeather(city: string, fahrenheit: boolean): Weather | null {
+    const cached = readCache();
+    return cached?.key === `${city.trim().toLowerCase()}|${fahrenheit}` ? (cached.weather ?? null) : null;
+}
+
 export async function getWeather(city: string, fahrenheit: boolean): Promise<Weather | null> {
     const key = `${city.trim().toLowerCase()}|${fahrenheit}`;
-    try {
-        const cached = JSON.parse(localStorage.getItem(CACHE) ?? "null");
-        if (cached?.key === key && Date.now() - cached.at < MAX_AGE) return (problem = null), cached.weather;
-    } catch {}
+    const cached = readCache();
+    if (cached?.key === key && typeof cached.at === "number" && Date.now() - cached.at < MAX_AGE) {
+        problem = null;
+        return cached.weather ?? null;
+    }
 
     problem = null;
     if (!city.trim()) return null;
-    const stale = peekWeather(city, fahrenheit);
+    const stale = cached?.key === key ? (cached.weather ?? null) : null;
     try {
         // per city, so typing a new one is never held back
         const last = JSON.parse(localStorage.getItem(ATTEMPT) ?? "null");
@@ -152,7 +164,11 @@ export async function getWeather(city: string, fahrenheit: boolean): Promise<Wea
             days: daysFrom(daily),
         };
         try {
-            localStorage.setItem(CACHE, JSON.stringify({ key, at: Date.now(), weather }));
+            const payload = { key, at: Date.now(), weather };
+            const json = JSON.stringify(payload);
+            localStorage.setItem(CACHE, json);
+            cachedRaw = json;
+            cachedObj = payload;
             localStorage.removeItem(ATTEMPT);
         } catch {}
         return weather;

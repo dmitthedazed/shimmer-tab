@@ -10,7 +10,7 @@
 
     // Starfield after ErrorZeros' Helium New Tab.
     // starSize compensates for previews that are scaled down.
-    // replay: the entrance again on demand (Settings → Effects → Play intro)
+    // replay: the entrance again on demand (Settings → Layout and effects → Play intro)
     type Props = { preview?: boolean; starSize?: number; intro?: boolean; replay?: boolean; onintro?: () => void; still?: boolean };
     let { preview = false, starSize = 1, intro = false, replay = false, onintro, still = false }: Props = $props();
 
@@ -19,9 +19,17 @@
     if (playing) introPlayed = true;
 
     let warp: HTMLCanvasElement | undefined = $state();
+    let farEl: HTMLDivElement | undefined = $state();
+    let nearEl: HTMLDivElement | undefined = $state();
 
-    // still (the Speed effects mode): no cursor parallax, so nothing restyles the page per move
-    $effect(() => (preview || still ? undefined : trackPointer()));
+    // still (the Speed effects mode): no cursor parallax, so nothing restyles the layers per move
+    $effect(() => {
+        if (preview || still) return;
+        const offs: (() => void)[] = [];
+        if (farEl) offs.push(trackPointer(farEl));
+        if (nearEl) offs.push(trackPointer(nearEl));
+        return () => offs.forEach((off) => off());
+    });
 
     // Entrance: dropping out of hyperspace. Streaks fly out of the center and brake,
     // a flash marks the arrival, then the starfield settles in from the depth.
@@ -30,10 +38,10 @@
         if (!playing || !warp) return;
         const canvas = warp;
         const ctx = canvas.getContext("2d")!;
-        const dpr = Math.min(devicePixelRatio || 1, 2);
+        const dpr = Math.min(devicePixelRatio || 1, 1.5);
         const w = innerWidth, h = innerHeight;
-        canvas.width = w * dpr;
-        canvas.height = h * dpr;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
         ctx.scale(dpr, dpr);
         const cx = w / 2, cy = h / 2;
         const focal = Math.max(w, h) * 0.6;
@@ -45,8 +53,17 @@
         }));
         const start = performance.now();
         let last = start, frame = 0;
+        let finished = false;
+        const finishIntro = () => {
+            if (finished) return;
+            finished = true;
+            cancelAnimationFrame(frame);
+            frame = 0;
+            onintro?.();
+        };
 
         const draw = (now: number) => {
+            if (document.hidden) return finishIntro();
             const t = Math.min(1, (now - start) / WARP);
             const dt = Math.min(48, now - last);
             last = now;
@@ -54,7 +71,7 @@
             const speed = 3.2 * Math.pow(1 - t, 2.2) + 0.02;
             ctx.clearRect(0, 0, w, h);
             // deep space dark that lifts as we arrive
-            ctx.fillStyle = `rgba(4, 6, 16, ${0.92 * (1 - t) ** 1.5})`;
+            ctx.fillStyle = `rgba(0, 0, 0, ${(0.92 * (1 - t) ** 1.5).toFixed(3)})`;
             ctx.fillRect(0, 0, w, h);
             ctx.lineCap = "round";
             for (const s of stars) {
@@ -75,20 +92,26 @@
                 ctx.stroke();
             }
             if (t < 1) frame = requestAnimationFrame(draw);
+            else frame = 0;
         };
+        const onVis = () => {
+            if (document.hidden) finishIntro();
+        };
+        document.addEventListener("visibilitychange", onVis);
         frame = requestAnimationFrame(draw);
-        const done = setTimeout(() => onintro?.(), WARP * 0.65);
+        const done = setTimeout(finishIntro, WARP * 0.65);
         return () => {
             cancelAnimationFrame(frame);
             clearTimeout(done);
+            document.removeEventListener("visibilitychange", onVis);
         };
     });
 </script>
 
-<div class={["stars", preview && "preview", still && "still", playing && "arrive"]} style:--star-size={starSize} aria-hidden="true"></div>
+<div bind:this={farEl} class={["stars", preview && "preview", still && "still", playing && "arrive"]} style:--star-size={starSize} aria-hidden="true"></div>
 {#if !preview}
     <!-- a sparse, brighter layer "closer" to you: moves more with the cursor (parallax) -->
-    <div class={["near", still && "still", playing && "arrive-near"]} aria-hidden="true"></div>
+    <div bind:this={nearEl} class={["near", still && "still", playing && "arrive-near"]} aria-hidden="true"></div>
 {/if}
 {#if playing}
     <canvas bind:this={warp} class="warp" aria-hidden="true"></canvas>
@@ -105,6 +128,7 @@
         inset: 0;
         z-index: 0;
         overflow: hidden;
+        contain: layout style paint;
         background: linear-gradient(
             var(--stars-top, hsl(234 40% 14%)),
             var(--stars-bottom, hsl(230 47% 29%))
@@ -160,6 +184,7 @@
         inset: -60px;
         z-index: 0;
         overflow: hidden;
+        contain: layout style paint;
         pointer-events: none;
         opacity: 0.85;
         translate: calc(var(--mx, 0) * -32px) calc(var(--my, 0) * -32px);
@@ -234,9 +259,9 @@
         border-radius: 50%;
         background: radial-gradient(
             circle,
-            rgb(214 224 255 / 0.9) 0%,
-            rgb(140 160 255 / 0.35) 18%,
-            rgb(80 100 220 / 0.08) 40%,
+            color-mix(in srgb, var(--star-color, #d6e0ff) 90%, transparent) 0%,
+            color-mix(in srgb, var(--star-color, #8ca0ff) 35%, transparent) 18%,
+            color-mix(in srgb, var(--star-color, #5064dc) 8%, transparent) 40%,
             transparent 62%
         );
         pointer-events: none;

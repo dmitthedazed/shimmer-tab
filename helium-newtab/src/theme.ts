@@ -75,19 +75,6 @@ let fromPicture = (() => {
     }
 })();
 
-// With browser colors on, a picture only lends its accent: these roles come from the picture's
-// palette on top of the browser's.
-const ACCENT = ["--helium-blue", "--helium-blue-hover", "--helium-blue-press", "--helium-elevated"];
-const ACCENT_CACHE = "picture-accent";
-type Accent = { seed: string; light: Record<string, string>; dark: Record<string, string> };
-let accent: Accent | null = (() => {
-    try {
-        return JSON.parse(localStorage.getItem(ACCENT_CACHE) ?? "null");
-    } catch {
-        return null;
-    }
-})();
-
 function readFile(path: string): Promise<string | null> {
     // fetch() refuses file://, XHR works for extensions with file access
     return new Promise((resolve) => {
@@ -123,13 +110,13 @@ function apply(seed: string) {
     if (palette?.seed !== seed) return false;
     lastSeed = seed;
     // follows the forced dark scheme of the starfield too, not just the system
-    const key = `${seed}:${isDark()}:${accent?.seed ?? ""}:${fromPicture}`;
+    const key = `${seed}:${isDark()}:${fromPicture}`;
     if (key === applied) return false;
     const root = document.documentElement.style;
     const scheme = isDark() ? "dark" : "light";
     for (const [prop, color] of Object.entries(palette[scheme])) {
         if (fromPicture && OWN.includes(prop)) root.removeProperty(prop);
-        else root.setProperty(prop, accent && ACCENT.includes(prop) ? accent[scheme][prop] : color);
+        else root.setProperty(prop, color);
     }
     applied = key;
     return true;
@@ -174,7 +161,8 @@ export async function applyBrowserTheme(
     return { changed: apply(seed), fromPolicy: !!policy };
 }
 
-/** The picture's most vivid color: the hue with the most saturated weight, averaged. */
+/** The picture's most vivid color: the hue with the most saturated weight, averaged; gray for a
+ * picture without colors. null: it can't be read. */
 export async function pictureSeed(url: string): Promise<string | null> {
     try {
         const img = new Image();
@@ -197,7 +185,7 @@ export async function pictureSeed(url: string): Promise<string | null> {
             bin[0] += r * w; bin[1] += g * w; bin[2] += b * w; bin[3] += w;
         }
         const best = bins.reduce((a, b) => (b[3] > a[3] ? b : a));
-        if (best[3] < 0.5) return null;
+        if (best[3] < 0.5) return "#808080";
         const hex = (v: number) => Math.round(v / best[3]).toString(16).padStart(2, "0");
         return `#${hex(best[0])}${hex(best[1])}${hex(best[2])}`;
     } catch {
@@ -216,33 +204,9 @@ export async function applySeedTheme(seed: string): Promise<boolean> {
     return apply(seed);
 }
 
-/** The picture's accent over the browser palette (null: none); true if the page colors changed. */
-export async function setPictureAccent(seed: string | null): Promise<boolean> {
-    if (!seed) {
-        if (!accent) return false;
-        accent = null;
-        try {
-            localStorage.removeItem(ACCENT_CACHE);
-        } catch {}
-    } else if (accent?.seed !== seed) {
-        const { Hct, MaterialDynamicColors: C, SchemeTonalSpot, argbFromHex, hexFromArgb } =
-            await import("@material/material-color-utilities");
-        const roles = { "--helium-blue": "primary", "--helium-blue-hover": "primary", "--helium-blue-press": "primary", "--helium-elevated": "primary" } as const;
-        const colors = (night: boolean) => {
-            const scheme = new SchemeTonalSpot(Hct.fromInt(argbFromHex(seed)), night, 0);
-            return Object.fromEntries(ACCENT.map((p) => [p, hexFromArgb(C[roles[p as keyof typeof roles]].getArgb(scheme))]));
-        };
-        accent = { seed, light: colors(false), dark: colors(true) };
-        try {
-            localStorage.setItem(ACCENT_CACHE, JSON.stringify(accent));
-        } catch {}
-    } else return false;
-    return lastSeed ? apply(lastSeed) : false;
-}
-
 /** One of the ready palettes (themes.ts); true if the page colors changed. */
 export function applyTheme(theme: Theme): boolean {
-    const key = `theme:${theme.name}`;
+    const key = `theme:${theme.name}:${theme.scheme}`;
     if (key === applied) return false;
     const root = document.documentElement.style;
     for (const prop of Object.keys(map)) {
@@ -268,15 +232,15 @@ export function onSchemeChange(fn: () => void) {
 /** Returns true if browser colors were applied before. */
 export function clearBrowserTheme() {
     const had = applied !== "";
+    if (!had && !lastSeed && !palette) return false;
     const root = document.documentElement.style;
     for (const prop of Object.keys(map)) root.removeProperty(prop);
     applied = "";
     lastSeed = "";
     palette = null;
-    accent = null;
     fromPicture = false;
     try {
-        localStorage.removeItem(ACCENT_CACHE);
+        localStorage.removeItem("picture-accent"); // older versions
         localStorage.removeItem(PICTURE_FLAG);
         localStorage.removeItem(CACHE);
         localStorage.removeItem(PALETTE);

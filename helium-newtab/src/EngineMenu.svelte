@@ -3,13 +3,13 @@
     import { IconCheck } from "@imput/helium-prism";
     import { onMount } from "svelte";
     import { t } from "./i18n";
-    import { pop } from "./motion";
+    import { menuPop, pop } from "./motion";
     import { ENGINES, engineOrigin, suggestEndpoint } from "./engines";
     import { grantOrigin } from "./permissions.svelte";
     import type { Settings } from "./storage.svelte";
     import EngineIcon from "./EngineIcon.svelte";
 
-    let { settings = $bindable(), onclose }: { settings: Settings; onclose: () => void } = $props();
+    let { settings = $bindable(), upward = false, onclose }: { settings: Settings; upward?: boolean; onclose: () => void } = $props();
 
     let menu: HTMLElement | undefined = $state();
 
@@ -54,14 +54,14 @@
     }
 </script>
 
-<div bind:this={menu} class="engines" role="menu" tabindex="-1" aria-label={t("search_engine")} {onkeydown} transition:pop={{ from: 0.96, duration: 150 }}>
+<div bind:this={menu} class={["engines", upward && "upward"]} role="menu" tabindex="-1" aria-label={t("search_engine")} {onkeydown} transition:menuPop={{ y: upward ? 5 : -5 }}>
     {#each options as { value, label } (value)}
         <button type="button" role="menuitemradio" aria-checked={settings.engine === value} onclick={() => pick(value)}>
             <span class="icon">
                 <EngineIcon engine={value} custom={settings.customEngine} name={label} />
             </span>
             <span class="label">{label}</span>
-            {#if settings.engine === value}<span class="check"><IconCheck /></span>{/if}
+            {#if settings.engine === value}<span class="check" in:pop={{ from: 0.5, duration: 160 }}><IconCheck /></span>{/if}
         </button>
     {/each}
 </div>
@@ -79,11 +79,16 @@
         width: 224px;
         padding: 6px;
         border-radius: 16px;
-        background: var(--background);
-        outline: 1.5px solid var(--helium-elevated-10);
+        background: var(--surface-glass-bg);
+        backdrop-filter: var(--glass-filter);
+        outline: 1.5px solid var(--surface-edge);
         outline-offset: -1.5px;
-        box-shadow: 4px 4px 24px 0 var(--tooltip-shadow);
+        box-shadow: var(--surface-shadow-glass);
         transform-origin: 25px top;
+    }
+
+    .engines.upward {
+        transform-origin: 25px bottom !important;
     }
 
     /* !important: Prism fills every button, here only the row under the cursor is */
@@ -93,7 +98,7 @@
         justify-content: flex-start;
         gap: 9px;
         width: 100%;
-        min-height: 0;
+        min-height: 36px;
         padding: 8px 10px !important;
         border: none;
         border-radius: 10px;
@@ -104,7 +109,9 @@
         font-size: 14px;
         text-align: left;
         cursor: pointer;
-        transition: background-color calc(0.15s * var(--motion, 1)), color calc(0.15s * var(--motion, 1));
+        transition:
+            background-color calc(0.14s * var(--motion, 1)) var(--ease-out),
+            color calc(0.14s * var(--motion, 1)) var(--ease-out);
     }
 
     button[aria-checked="true"] {

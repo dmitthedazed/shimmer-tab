@@ -21,13 +21,15 @@ export function forceScheme(mode: Forced, morph = 0) {
     const root = document.documentElement;
     const current = root.hasAttribute("data-dark") ? "dark" : root.hasAttribute("data-light") ? "light" : null;
     if (scheme.forced === mode && current === mode) return;
-    if (morph) {
+    const wasDark = isDark();
+    scheme.forced = mode;
+    const nowDark = isDark();
+    if (morph && wasDark !== nowDark) {
         root.style.setProperty("--recolor", `${morph}ms`);
         root.setAttribute("data-recolor", "");
         clearTimeout(recolorTimer);
         recolorTimer = setTimeout(() => root.removeAttribute("data-recolor"), morph + 50);
     }
-    scheme.forced = mode;
     root.toggleAttribute("data-dark", mode === "dark");
     root.toggleAttribute("data-light", mode === "light");
 }

@@ -12,13 +12,26 @@
 </script>
 
 <script lang="ts">
+    import { arrows } from "./settings/radios";
+
     type Preset = { value: string; label: string; color: string };
     let {
         value = $bindable(),
         onchange,
         presets = iconPresets,
         label = t("icon_color"),
-    }: { value: string; onchange?: () => void; presets?: Preset[]; label?: string } = $props();
+        original = false,
+    }: {
+        /** "" is no color at all */
+        value: string;
+        onchange?: () => void;
+        presets?: Preset[];
+        label?: string;
+        /** a first choice that leaves the colors alone */
+        original?: boolean;
+    } = $props();
+
+    const choices = $derived(original ? [{ value: "", label: t("icon_original"), color: "" }, ...presets] : presets);
 
     const custom = $derived(!!value && !presets.some((p) => p.value === value));
 
@@ -36,16 +49,17 @@
     }
 </script>
 
-<div class="swatches" role="radiogroup" aria-label={label}>
-    {#each presets as preset (preset.value)}
+<div class="swatches" role="radiogroup" tabindex="-1" aria-label={label} onkeydown={arrows(1)}>
+    {#each choices as preset, i (preset.value)}
         <button
             type="button"
             role="radio"
             aria-checked={value === preset.value}
             aria-label={preset.label}
             title={preset.label}
-            class={["swatch", value === preset.value && "active"]}
-            style:--swatch={preset.color}
+            tabindex={value === preset.value || (i === 0 && !custom && !choices.some((c) => c.value === value)) ? 0 : -1}
+            class={["swatch", value === preset.value && "active", !preset.color && "original"]}
+            style:--swatch={preset.color || undefined}
             onclick={() => pick(preset.value)}
         ></button>
     {/each}
@@ -59,6 +73,7 @@
         <input
             type="color"
             aria-label={t("custom_color")}
+            tabindex={custom ? 0 : -1}
             class:toward-left={towardLeft}
             value={custom ? value : "#3450d1"}
             oninput={(e) => pick(e.currentTarget.value)}
@@ -68,6 +83,7 @@
 
 <style>
     .swatches {
+        outline: none;
         display: flex;
         gap: 6px;
     }
@@ -81,9 +97,15 @@
         border: none;
         border-radius: 50%;
         background: var(--swatch) !important;
-        box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
+        box-shadow: inset 0 0 0 1px rgb(128 128 128 / 0.25);
         cursor: pointer;
-        transition: transform calc(0.2s * var(--motion, 1)), box-shadow calc(0.2s * var(--motion, 1));
+        transition:
+            transform calc(0.16s * var(--motion, 1)) var(--ease-out),
+            box-shadow calc(0.16s * var(--motion, 1)) var(--ease-out);
+    }
+
+    .swatch:hover:not(.active) {
+        transform: scale(1.08);
     }
 
     .swatch:active {
@@ -92,8 +114,19 @@
 
     .swatch.active {
         box-shadow:
-            0 0 0 2px var(--background),
-            0 0 0 4px var(--helium-elevated);
+            0 0 0 1.5px var(--background),
+            0 0 0 3px var(--helium-elevated);
+    }
+
+    /* a slashed circle */
+    .original {
+        background: linear-gradient(
+                -45deg,
+                transparent calc(50% - 1px),
+                var(--secondary) calc(50% - 1px) calc(50% + 1px),
+                transparent calc(50% + 1px)
+            )
+            var(--helium-elevated-10) !important;
     }
 
     .custom {
@@ -123,5 +156,11 @@
     .custom:focus-within {
         outline: 2px solid var(--primary);
         outline-offset: 3px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .swatch {
+            transition: none;
+        }
     }
 </style>

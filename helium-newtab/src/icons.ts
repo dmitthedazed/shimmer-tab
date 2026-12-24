@@ -258,11 +258,21 @@ function loadImage(blob: Blob): Promise<HTMLImageElement> {
     return new Promise((resolve, reject) => {
         const url = URL.createObjectURL(blob);
         const img = new Image();
-        img.onload = () => resolve(img);
-        img.onerror = reject;
+        const timer = setTimeout(() => URL.revokeObjectURL(url), TIMEOUT);
+        const cleanup = () => {
+            clearTimeout(timer);
+            URL.revokeObjectURL(url);
+        };
+        img.onload = () => {
+            cleanup();
+            resolve(img);
+        };
+        img.onerror = (err) => {
+            cleanup();
+            reject(err);
+        };
         img.src = url;
         img.decode?.().catch(() => {});
-        setTimeout(() => URL.revokeObjectURL(url), TIMEOUT);
     });
 }
 
@@ -350,7 +360,8 @@ async function svgDataUrl(file: string) {
     return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(text)))}`;
 }
 
-async function resolveSvg(entry: SvgEntry): Promise<SiteIcon | null> {
+/** null when the logo has to wait; `down` tells whether svgl itself seems unreachable */
+async function resolveSvg(entry: SvgEntry, down: () => void): Promise<SiteIcon | null> {
     try {
         const [light, dark] = entry.s
             ? [await svgDataUrl(entry.s), undefined]
@@ -358,7 +369,9 @@ async function resolveSvg(entry: SvgEntry): Promise<SiteIcon | null> {
         // both variants share the geometry, measure one
         const shape = (await measure(light)) ?? { fit: undefined, fullBleed: false };
         return { src: light, dark, ...shape };
-    } catch {
+    } catch (e) {
+        // one logo that is gone, or a tab closed halfway, says nothing about the others
+        if (!leaving && !/^HTTP 4(?!29)/.test((e as Error)?.message ?? "")) down();
         return null;
     }
 }
@@ -366,6 +379,11 @@ async function resolveSvg(entry: SvgEntry): Promise<SiteIcon | null> {
 // svgl unreachable (offline, down, blocked): leave it alone for a few minutes instead of
 // asking again on every tab
 const SVGL_REST = "svgl-rest";
+let leaving = false;
+if (typeof window !== "undefined") {
+    addEventListener("pagehide", () => (leaving = true));
+    addEventListener("pageshow", () => (leaving = false));
+}
 const svglResting = () => {
     try {
         return Date.now() - Number(localStorage.getItem(SVGL_REST)) < 10 * 60 * 1000;
@@ -387,17 +405,17 @@ export function siteIcon(url: string): Promise<SiteIcon> {
     if (pending) return pending;
 
     pending = (async () => {
-        const svg = svglResting() ? null : await findSvg(url);
+        const svg = await findSvg(url);
         if (svg) {
             const key = SVG_PREFIX + (svg.s ?? svg.l);
             const cached = await readCache(key);
             if (cached?.src) return cached;
-            const icon = await resolveSvg(svg);
+            // the rest is only about asking svgl: logos kept from before still show
+            const icon = svglResting() ? null : await resolveSvg(svg, restSvgl);
             if (icon) {
                 await writeCache(key, icon);
                 return icon;
             }
-            restSvgl();
         }
 
         const key = PREFIX + site;
@@ -434,7 +452,10 @@ async function fingerprint(src: string) {
         canvas.width = canvas.height = 16;
         const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
         ctx.drawImage(img, 0, 0, 16, 16);
-        return Array.from(ctx.getImageData(0, 0, 16, 16).data, (v) => v >> 4).join("");
+        const data = ctx.getImageData(0, 0, 16, 16).data;
+        let out = "";
+        for (let i = 0; i < data.length; i++) out += (data[i] >> 4).toString(16);
+        return out;
     } catch {
         return "";
     }

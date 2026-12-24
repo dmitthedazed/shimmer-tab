@@ -1,7 +1,8 @@
 <script lang="ts">
     import { t } from "./i18n";
     import { Button, Text } from "@imput/helium-prism";
-    import { pop } from "./motion";
+    import { panelPop, pop } from "./motion";
+    import { trapFocus } from "./focusTrap";
     import { countLinks, parseShortcuts, type Shortcut } from "./storage.svelte";
 
     type Props = {
@@ -36,8 +37,9 @@
 
 <svelte:window onkeydown={(e) => e.key === "Escape" && onclose()} />
 
-<div class="scrim" role="presentation" onclick={onclose} transition:pop={{ from: 1 }}></div>
-<form class="dialog" onsubmit={submit} transition:pop>
+<div class="scrim" role="presentation" onclick={onclose} transition:pop={{ from: 1, duration: 180 }}></div>
+<div {@attach trapFocus} class="dialog" role="dialog" aria-modal="true" aria-label={t("add_shortcuts")} transition:panelPop>
+    <form class="dialog-form" onsubmit={submit}>
     <Text variant="subheading">{t("add_shortcuts")}</Text>
     <label class="input-field">
         <textarea
@@ -70,14 +72,18 @@
         <Button onclick={onclose}>{t("cancel")}</Button>
         <Button primary type="submit" disabled={!found.length}>{t("add")}</Button>
     </div>
-</form>
+    </form>
+</div>
 
 <style>
+    .dialog-form {
+        display: contents;
+    }
     .scrim {
         position: fixed;
         inset: 0;
         z-index: 10;
-        background: rgb(0 0 0 / 0.2);
+        background: var(--surface-scrim);
     }
 
     /* same surface as the settings panel */
@@ -92,10 +98,11 @@
         width: min(calc(100vw - 32px), 420px);
         padding: var(--gap-4);
         border-radius: var(--card-border-radius);
-        background: var(--background);
-        outline: 1.5px solid var(--helium-elevated-10);
+        background: var(--surface-dialog-bg);
+        backdrop-filter: var(--glass-filter);
+        outline: 1.5px solid var(--surface-edge);
         outline-offset: -1.5px;
-        box-shadow: 4px 4px 24px 0 var(--tooltip-shadow);
+        box-shadow: var(--surface-shadow-glass);
         translate: -50% -50%;
     }
 
@@ -109,6 +116,7 @@
         width: 100%;
         min-width: 0;
         resize: none;
+        overscroll-behavior: contain;
         color: inherit;
         background: none;
         border: none;
@@ -116,7 +124,7 @@
         font: inherit;
         font-size: 14px;
         font-weight: 500;
-        line-height: 1.45;
+        line-height: 1.5;
     }
 
     textarea::placeholder {
@@ -129,7 +137,7 @@
         padding: 0 var(--gap-1);
         color: var(--tertiary);
         font-size: 13px;
-        transition: color calc(0.2s * var(--motion, 1));
+        transition: color calc(0.18s * var(--motion, 1)) var(--ease-out);
     }
 
     .hint.ready {
