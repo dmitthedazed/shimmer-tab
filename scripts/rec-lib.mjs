@@ -1,9 +1,9 @@
 // Shared CDP helpers for recording showcase clips of the new tab page.
-// The browser must run with --remote-debugging-port=9333 (see record-clips.sh).
+// The browser must run with --remote-debugging-port=9333, or $PORT (see record-clips.sh).
 import { mkdirSync, writeFileSync } from "node:fs";
 
 export async function connect() {
-    const targets = await (await fetch("http://127.0.0.1:9333/json/list")).json();
+    const targets = await (await fetch(`http://127.0.0.1:${process.env.PORT ?? 9333}/json/list`)).json();
     const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
     await new Promise((r) => ws.addEventListener("open", r, { once: true }));
 
@@ -67,6 +67,14 @@ export async function connect() {
             await send("Page.navigate", { url });
         },
 
+        /** Makes it a spring morning whenever it is recorded: no holiday greeting, no snow. */
+        spring: () =>
+            send("Page.addScriptToEvaluateOnNewDocument", {
+                source: `{ const D = Date, shift = new D("2027-04-13T09:41:00").getTime() - D.now();
+                    window.Date = class extends D { constructor(...a) { a.length ? super(...a) : super(D.now() + shift); } static now() { return D.now() + shift; } };
+                    try { localStorage.setItem("greeting", JSON.stringify({ id: "generic.10", at: Date.now() })); } catch {} }`,
+            }),
+
         /** Applies settings through the extension's own storage, then reloads. */
         async setup(settings, { tab = "look", wait = 3000, advanced = false, pictures = 0 } = {}) {
             // storage is only reachable from the extension's own page
@@ -90,21 +98,27 @@ export async function connect() {
         /** Puts `n` generated wallpapers into the extension's own picture store. */
         async seedPictures(n) {
             await ev(`(async () => {
-                const palettes = [["#ff7a59", "#7b2ff7", "#1b1464"], ["#00c6a7", "#1e4d92", "#0b1c3a"], ["#f9d423", "#ff4e50", "#4b134f"], ["#a8e063", "#2c7744", "#0b3d2e"]];
+                // flat hills under a low sun, one palette each: sky from top to bottom, sun, hills from back to front
+                const palettes = [
+                    ["#4a3f78", "#b0687f", "#f0a58a", "#ffeccb", "#94628c", "#5b4179", "#2c2558"],
+                    ["#0d3b4c", "#2f7f86", "#a9d6b8", "#fff6d8", "#4f9c93", "#23686d", "#0e3a44"],
+                    ["#7a2f2b", "#d9683f", "#f8c26a", "#fff3d0", "#c0573d", "#8a3532", "#4a1d27"],
+                ];
                 const made = [];
                 for (let i = 0; i < ${n}; i++) {
-                    const cv = new OffscreenCanvas(1920, 1080);
+                    const cv = new OffscreenCanvas(1920, 1200);
                     const c = cv.getContext('2d');
-                    const [a, b, d] = palettes[i % palettes.length];
-                    const g = c.createLinearGradient(0, 0, 1920, 1080);
-                    g.addColorStop(0, a); g.addColorStop(0.55, b); g.addColorStop(1, d);
-                    c.fillStyle = g; c.fillRect(0, 0, 1920, 1080);
-                    for (let k = 0; k < 5; k++) {
-                        const rg = c.createRadialGradient(400 + k * 330, 300 + ((k * 211) % 500), 0, 400 + k * 330, 300 + ((k * 211) % 500), 420);
-                        rg.addColorStop(0, 'rgb(255 255 255 / .22)'); rg.addColorStop(1, 'rgb(255 255 255 / 0)');
-                        c.fillStyle = rg; c.fillRect(0, 0, 1920, 1080);
-                    }
-                    made.push(await cv.convertToBlob({ type: 'image/jpeg', quality: 0.9 }));
+                    const [top, mid, low, sun, ...hills] = palettes[i % palettes.length];
+                    const g = c.createLinearGradient(0, 0, 0, 900);
+                    g.addColorStop(0, top); g.addColorStop(0.6, mid); g.addColorStop(1, low);
+                    c.fillStyle = g; c.fillRect(0, 0, 1920, 1200);
+                    c.fillStyle = sun; c.beginPath(); c.arc([1400, 520, 1180][i % 3], 560, 120, 0, 7); c.fill();
+                    hills.forEach((color, k) => {
+                        c.fillStyle = color; c.beginPath(); c.moveTo(0, 1200);
+                        for (let x = 0; x <= 1920; x += 8) c.lineTo(x, 720 + k * 140 + Math.sin(x / (330 - k * 50) + i * 2 + k * 1.7) * (70 - k * 12) + Math.sin(x / 140 + k * 3 + i) * 14);
+                        c.lineTo(1920, 1200); c.fill();
+                    });
+                    made.push(await cv.convertToBlob({ type: 'image/jpeg', quality: 0.92 }));
                 }
                 const db = await new Promise((res, rej) => { const q = indexedDB.open('shimmer-tab', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
                 const ids = made.map((_, i) => 'demo' + i);
@@ -215,6 +229,8 @@ export const baseSettings = {
     bangs: true,
     logo: "greeting",
     align: "center",
+    valign: "center",
+    snow: false,
     quiet: false,
     intro: true,
     effects: "balanced",

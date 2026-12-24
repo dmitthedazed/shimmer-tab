@@ -14,51 +14,46 @@ A new tab page for the [Helium](https://helium.computer) browser, built with Hel
 
 or **[try it in the browser](https://dmitthedazed.github.io/shimmer-tab/)**
 
-<img src="previews/gifs/warp.gif" alt="Opening a tab on the starfield: dropping out of hyperspace">
+<img src="previews/hero.webp" alt="One new tab page in slanted stripes, each in its own theme">
 
 </div>
 
 ## Features
 
-- **Wallpapers.** Prism's animated shimmer, a starfield with cursor parallax, a live sky that follows your city's weather and time of day, or your own pictures, GIFs and videos: change them each tab, hourly, daily or never, with a soft fade between them. Move and resize a picture so a phone wallpaper fits too, blur and dim it, or let the page take its colors from it.
-- **Search with bangs.** `!yt lofi`, `cats !w`, with autocomplete from Helium's own catalog. Start typing anywhere on the page. Add your own bangs, switch the engine from the search icon, and optionally find open tabs, bookmarks and history or start every new tab in the search bar.
-- **Shortcuts with sharp icons.** Vector logos for about 600 services, the site's own app icon for the rest, all optically the same size. Containers, one-colour tint, names on or off, drag to reorder. Upload, paste or drop your own icon, let long names take two lines, or turn folders into tabs above the shortcuts.
-- **Widgets.** Most visited, recently closed, date and time, weather with the next hours and days, and quick answers for math and unit conversions in the search bar.
-- **Greetings** for the time of day and a few holidays, from your local clock only. Around New Year (20 December to 8 January) light snow falls over the page (not over the stars or the weather) and settles on the search bar, where the cursor sweeps it off, with a switch in Settings → Layout and effects.
-- **Focus mode** with just the logo and search.
-- **Layout** centered or along either edge, at the top, in the middle or at the bottom.
-- **Your browser's logo**: Helium, Brave, Chrome, Chromium, Edge or your own picture, with a matching tab icon.
-- **Themes.** Fourteen ready palettes, from Nord and Dracula to Catppuccin, with a plain White and a pure Black for OLED screens that the moving wallpapers follow.
-- **Browser colors** from Helium's theme, expanded into a full Material palette.
-- **Effects.** Speed, Balanced or Beauty. If a slow device struggles, Shimmer Tab switches to Speed on its own and tells you.
-- **Animation speed** from 0.5× to 2×: menus, the intro and the moving wallpapers follow it. Play intro shows the entrance again.
-- **Short settings.** The look and what's on the page up front, the details of each thing one tap away.
-- **Undo** for removed pictures, shortcuts and folders, and for a reset.
-- Light and dark settings in Prism style, with export and import.
+- **Wallpapers.** Prism's animated shimmer, a starfield that moves with the cursor, a sky that follows your city's weather and time of day, or your own pictures, GIFs and videos. Change them each tab, hourly, daily or never. Move and resize a picture so a phone wallpaper fits too, blur it or dim it.
+- **Themes.** Fourteen palettes, from Nord and Dracula to Catppuccin, with a plain White and a pure Black for OLED screens. Or take the colors from your picture or from the browser's own theme.
+- **Search with bangs.** `!yt lofi` or `cats !w`, with autocomplete from Helium's own catalog and bangs of your own. Start typing anywhere on the page. Math and unit conversions are answered in place. Search through open tabs, bookmarks and history is optional and stays on your device.
+- **Shortcuts.** Vector logos for about 600 services and the site's own icon for the rest, all the same size to the eye. Put them on tiles, paint them one color, upload your own, or show folders as tabs.
+- **Around the search bar.** Date and time, weather with the next hours and days, most visited and recently closed. Each has its own switch.
+- **Your browser's logo.** Helium, Brave, Chrome, Chromium, Edge or your own picture, with a matching tab icon. Next to it: a greeting, a clock or the browser's name.
+- **Layout.** Nine positions on the page, and a focus mode with only the logo and search.
+- **Effects.** Speed, Balanced or Beauty, with animations from 0.5× to 2×. If a slow device struggles, Shimmer Tab switches to Speed on its own and tells you.
+- **Undo** for removed pictures, shortcuts and folders, and for a reset. Settings export to a file.
+- **Snow** around New Year, from 20 December to 8 January. It settles on the search bar and the cursor sweeps it off.
 
 No account, no analytics, no server of its own. See the [privacy policy](PRIVACY.md).
 
 <table>
   <tr>
-    <td width="50%"><b>Wallpapers that flow into each other</b><br><img src="previews/gifs/wallpapers.gif" alt="Switching between the starfield and the shimmer"></td>
-    <td width="50%"><b>A live sky for the weather</b><br><img src="previews/gifs/weather.gif" alt="The weather wallpaper going from clear to rain, snow, fog and night"></td>
+    <td width="50%"><b>Wallpapers</b><br><img src="previews/clips/wallpapers.webp" alt="Switching from the starfield to the shimmer and to the sky"></td>
+    <td width="50%"><b>Weather for the next days</b><br><img src="previews/clips/weather.webp" alt="Opening the forecast over an evening sky, then the sky turning to night"></td>
   </tr>
   <tr>
-    <td><b>Bangs with autocomplete</b><br><img src="previews/gifs/bangs.gif" alt="Typing !y, picking YouTube, then !g for GitHub"></td>
-    <td><b>Tiles, one color, names</b><br><img src="previews/gifs/icons.gif" alt="Icons on tiles, one color for all icons and names on or off"></td>
+    <td><b>Bangs and quick answers</b><br><img src="previews/clips/bangs.webp" alt="Typing !y, picking YouTube, then converting 12 km to miles"></td>
+    <td><b>Icons on tiles or in one color</b><br><img src="previews/clips/icons.webp" alt="Putting the icons on tiles, then painting them red, amber, green and purple"></td>
   </tr>
   <tr>
-    <td><b>Left, center or right</b><br><img src="previews/gifs/layout.gif" alt="Moving the page to the left and right, then switching the logo text"></td>
-    <td><b>Focus mode</b><br><img src="previews/gifs/focus.gif" alt="Weather details, then focus mode leaves only the search"></td>
+    <td><b>Nine positions</b><br><img src="previews/clips/layout.webp" alt="Moving the page to the corners from the settings"></td>
+    <td><b>Focus mode</b><br><img src="previews/clips/focus.webp" alt="Focus mode leaves only the logo and search"></td>
   </tr>
   <tr>
-    <td><b>Your pictures, your colors</b><br><img src="previews/gifs/pictures.gif" alt="Switching between three pictures, then the page takes its colors from the picture"></td>
-    <td><b>Speed, Balanced or Beauty</b><br><img src="previews/gifs/effects.gif" alt="Effects going from Speed to Beauty and back"></td>
+    <td><b>Your pictures, your colors</b><br><img src="previews/clips/pictures.webp" alt="Switching between three pictures while the page takes its colors from each"></td>
+    <td><b>Fourteen themes</b><br><img src="previews/clips/themes.webp" alt="Going through the themes in the settings"></td>
   </tr>
 </table>
 
 <p align="center">
-  <img src="previews/settings.png" alt="Settings in light and dark">
+  <img src="previews/settings.webp" alt="Three pages of the settings, each in its own theme">
 </p>
 
 ## Install
@@ -88,9 +83,7 @@ Other scripts:
 | `pnpm icons:refresh` | Update the vector logo list from svgl |
 | `pnpm bangs:refresh` | Update the bundled bang catalog |
 | `pnpm pages` | Build the web version into `gh-pages` (`--push` to publish) |
-| `scripts/record-clips.sh` | Record the preview clips with a headless Helium (needs ffmpeg and a GPU) |
-| `scripts/clips-to-gifs.sh` | Turn the clips into the README GIFs |
-| `scripts/settings-shots.sh` | Retake the settings picture |
+| `scripts/record-clips.sh` | Record this README's clips with a headless Helium (needs a GPU and Pillow). Add `hero` or `settings` for the two big pictures |
 
 Publishing a GitHub release attaches the extension zip and refreshes the web version.
 
