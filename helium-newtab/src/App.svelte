@@ -1545,12 +1545,25 @@
     }
 
     /* after the star entrance (and on Play intro): the UI rises out of the light, one piece after another */
-    .shell.waiting > :global(*) {
+    .shell.waiting > :global(:not(.search)),
+    .shell.waiting > .search > :global(*) {
         opacity: 0;
     }
 
     .shell.entrance:not(.waiting) > :global(*) {
-        animation: rise calc(0.45s * var(--motion, 1)) cubic-bezier(0.16, 1, 0.3, 1) backwards;
+        animation: calc(0.45s * var(--motion, 1)) cubic-bezier(0.16, 1, 0.3, 1) backwards;
+        animation-name: rise, emerge;
+    }
+
+    /* opacity or filter on the form would cut the field's glass off from the stars behind it: they
+       showed through sharp until the end, so the form only moves and the field fades in itself */
+    .shell.entrance:not(.waiting) > .search {
+        animation-name: rise;
+    }
+
+    .shell.entrance:not(.waiting) > .search > :global(.input-field) {
+        animation: emerge calc(0.45s * var(--motion, 1)) cubic-bezier(0.16, 1, 0.3, 1) backwards;
+        animation-delay: inherit;
     }
 
     .shell.entrance:not(.waiting) > :global(:nth-child(2)) {
@@ -1567,9 +1580,14 @@
 
     @keyframes rise {
         from {
-            opacity: 0;
             translate: 0 18px;
             scale: 0.96;
+        }
+    }
+
+    @keyframes emerge {
+        from {
+            opacity: 0;
             filter: blur(10px);
         }
     }
