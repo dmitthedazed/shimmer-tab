@@ -374,19 +374,25 @@
     const pictureUrl = $derived(settings.pictureColors && bg === "image" ? wallpaper.url : null);
 
     let themeRun = 0;
-    async function syncTheme() {
+    async function syncTheme(animate = false) {
         // a quicker later run (the next picture already) wins over a slow earlier one
         const run = ++themeRun;
+        const paint = (fn: () => unknown) => (animate ? morphPage(fn) : fn());
         if (theme) {
             themeSource = null;
-            if (applyTheme(theme)) themeVersion++;
+            await paint(() => {
+                if (applyTheme(theme)) themeVersion++;
+            });
             return;
         }
+        // decode the picture before starting the View Transition so the page stays live
         const seed = pictureUrl ? await pictureSeed(pictureUrl) : null;
         if (run !== themeRun) return;
         if (seed || !settings.browserTheme) {
             themeSource = null;
-            if (seed ? await applySeedTheme(seed) : clearBrowserTheme()) themeVersion++;
+            await paint(async () => {
+                if (seed ? await applySeedTheme(seed) : clearBrowserTheme()) themeVersion++;
+            });
             return;
         }
         const result = await applyBrowserTheme(settings.themeColor);
@@ -512,18 +518,18 @@
         if (!ready) return;
         // the picture is read first so a switch of pictures re-runs this even with browser colors on
         const on = !!theme || !!pictureUrl || settings.browserTheme;
-        const run = async () => {
-            if (on) {
-                await syncTheme();
-            } else {
+        const animate = themeToggled;
+        themeToggled = true;
+        if (on) {
+            void syncTheme(animate);
+        } else {
+            const run = () => {
                 themeSource = null;
                 if (clearBrowserTheme()) themeVersion++;
-            }
-        };
-        // toggling it morphs the whole page into the new palette; the first run doesn't
-        if (themeToggled) morphPage(run);
-        else run();
-        themeToggled = true;
+            };
+            if (animate) void morphPage(run);
+            else run();
+        }
     });
 
     // a newly picked color applies right away
