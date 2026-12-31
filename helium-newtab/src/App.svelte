@@ -22,7 +22,8 @@
     import BrowserLogo from "./brand/BrowserLogo.svelte";
     import { applyFavicon, brandState, initBrand, syncBrandState } from "./brand/customBrand.svelte";
     import { focusRequested } from "./focus";
-    import { findPlaces, forget, goTo, hasPlaces, shortUrl, type Place } from "./places";
+    import type * as PlacesMod from "./places";
+    import type { Place } from "./places";
     import { isNewYearSeason } from "./season";
     import { skyFor, type Sky } from "./sky";
     import ImageBg from "./ImageBg.svelte";
@@ -101,6 +102,11 @@
     let undoToastView: Promise<typeof import("./UndoToast.svelte")> | undefined;
     let calcMod: ((q: string) => Answer | null) | null = $state.raw(null);
     let calcLoading: Promise<void> | undefined;
+    let placesMod: typeof PlacesMod | null = $state.raw(null);
+    let placesLoading: Promise<typeof PlacesMod> | undefined;
+    const loadPlaces = () => (placesLoading ??= import("./places").then((m) => (placesMod = m)));
+    const hasPlacesApi = () => typeof chrome !== "undefined" && !!chrome.tabs && !!chrome.history && !!chrome.bookmarks;
+    const shortUrl = (url: string) => url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
     const loadSettings = () => (settingsView ??= import("./Settings.svelte"));
     const loadAdd = () => (addView ??= import("./AddShortcuts.svelte"));
     const loadStars = () => (starsView ??= import("./Stars.svelte"));
@@ -692,7 +698,7 @@
         const text = asked.trim();
         const engine = settings.engine;
         const endpoint = suggestEndpoint(engine);
-        if (!settings.suggestions || !endpoint || !text || keyword || bangPrefix !== null || result) {
+        if (!settings.suggestions || !endpoint || !text || keyword || bangPrefix !== null || result || /^@[tbh](?:\s|$)/i.test(text)) {
             suggested = [];
             return;
         }
@@ -722,16 +728,18 @@
         const text = asked.trim();
         sugIndex = -1;
         void perms.places; // the APIs show up once the optional permission is granted
-        if (!settings.places || !hasPlaces() || !searchFocused || keyword || bangPrefix !== null || bang || result) {
+        if (!settings.places || !hasPlacesApi() || !searchFocused || keyword || bangPrefix !== null || bang || result) {
             places = [];
             return;
         }
         let stale = false;
-        findPlaces(text).then((found) => {
-            if (stale || typed !== null) return;
-            places = found.places;
-            sugIndex = found.pick ? 0 : -1;
-        });
+        (placesMod ? Promise.resolve(placesMod) : loadPlaces())
+            .then((m) => m.findPlaces(text))
+            .then((found) => {
+                if (stale || typed !== null) return;
+                places = found.places;
+                sugIndex = found.pick ? 0 : -1;
+            });
         return () => (stale = true);
     });
 
@@ -781,7 +789,7 @@
     }
 
     function pickRow(row: ListRow) {
-        if (row.place) return void goTo(row.place);
+        if (row.place) return void (placesMod ?? null)?.goTo(row.place);
         typed = null;
         query = row.text;
         run();

@@ -14,9 +14,6 @@ export type Place = {
 
 const MAX = 7;
 
-/** the optional permissions are granted: without them these APIs are missing */
-export const hasPlaces = () => typeof chrome !== "undefined" && !!chrome.tabs && !!chrome.history && !!chrome.bookmarks;
-
 export const shortUrl = (url: string) => url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
 
 // this page and other new tabs are nowhere to go; a bookmarklet can't be opened from here
@@ -32,11 +29,22 @@ const index = (place: Place, visits = 0): Indexed => ({
     visits,
 });
 
-// bookmarks and history are read once, then matched in memory on every keystroke
+// bookmarks and history are read once and kept until they change
 let stored: Promise<Indexed[]> | null = null;
-export const forget = () => void (stored = null);
+let watching = false;
+const forget = () => void (stored = null);
+
+function watchChanges() {
+    if (watching) return;
+    watching = true;
+    const clear = forget;
+    for (const ev of [chrome.bookmarks.onCreated, chrome.bookmarks.onRemoved, chrome.bookmarks.onChanged, chrome.bookmarks.onMoved, chrome.history.onVisited, chrome.history.onVisitRemoved]) {
+        ev?.addListener(clear);
+    }
+}
 
 async function readStored(): Promise<Indexed[]> {
+    watchChanges();
     const [tree, history] = await Promise.all([
         chrome.bookmarks.getTree(),
         chrome.history.search({ text: "", startTime: 0, maxResults: 5000 }),
@@ -66,15 +74,29 @@ async function openTabs(): Promise<Indexed[]> {
         .map((t) => index({ kind: "tab", title: t.title || shortUrl(t.url!), url: t.url!, tabId: t.id, windowId: t.windowId }));
 }
 
-/** `pick`: the first match is close enough that Enter should take it rather than search */
-export async function findPlaces(text: string): Promise<{ places: Place[]; pick: boolean }> {
-    const q = normalize(text);
-    if (!q) return { places: (await openTabs()).slice(0, MAX), pick: false };
+const KIND_FILTER = { t: "tab", b: "bookmark", h: "history" } as const;
 
-    const [tabs, rest] = await Promise.all([openTabs(), (stored ??= readStored())]);
+/** `pick`: the first match is close enough that Enter should take it rather than search.
+ * Prefix `@t`, `@b`, or `@h` narrows results to open tabs, bookmarks, or history. */
+export async function findPlaces(text: string): Promise<{ places: Place[]; pick: boolean }> {
+    const fm = text.match(/^@(t|b|h)(?:\s+(.*))?$/i);
+    const onlyKind = fm ? KIND_FILTER[fm[1].toLowerCase() as keyof typeof KIND_FILTER] : null;
+    const q = normalize(fm ? (fm[2] ?? "") : text);
+    if (!q && (!onlyKind || onlyKind === "tab")) return { places: (await openTabs()).slice(0, MAX), pick: false };
+
+    const [tabs, rest] = await Promise.all([
+        !onlyKind || onlyKind === "tab" ? openTabs() : Promise.resolve([]),
+        !onlyKind || onlyKind !== "tab" ? (stored ??= readStored()) : Promise.resolve([]),
+    ]);
+    if (!q && onlyKind) {
+        const pool = rest.filter((p) => p.kind === onlyKind);
+        if (onlyKind === "history") pool.sort((a, b) => b.visits - a.visits);
+        return { places: pool.slice(0, MAX), pick: false };
+    }
     const byUrl = new Map<string, { place: Indexed; score: number; strong: boolean }>();
     const visit = (list: Indexed[]) => {
         for (const place of list) {
+            if (onlyKind && place.kind !== onlyKind) continue;
             const match = scoreEither(q, place.t, place.u);
             if (!match) continue;
             const score =
