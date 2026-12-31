@@ -6,9 +6,8 @@
     import { isDark } from "./scheme.svelte";
     import { customIcon } from "./customIcons";
     import BrowserLogo from "./brand/BrowserLogo.svelte";
-    import { getBrowserMeta } from "./brand/brands";
     import { brandState } from "./brand/customBrand.svelte";
-    import { INTERNAL_SCHEMES } from "./open";
+    import { hostOf, INTERNAL_SCHEMES } from "./open";
 
     type Props = {
         url: string;
@@ -28,11 +27,11 @@
     const INSET = 0.6;
 
 
-    let found = $state<SiteIcon | null>(null) as SiteIcon | null;
+    let found = $state<SiteIcon | null>(null);
 
     // the link's own choice comes first, even over the local tiles below (a router, a dev
     // server); a picture this device doesn't have falls back to the automatic icon
-    let custom = $state<SiteIcon | null>(null) as SiteIcon | null;
+    let custom = $state<SiteIcon | null>(null);
     let customDone = $state(true);
     $effect(() => {
         custom = null;
@@ -97,38 +96,38 @@
 
     const transform = $derived.by(() => {
         if (!icon?.src) return "";
-        if (plain) {
-            const f = plain.fit;
-            return `scale(${f.s * INSET}) translate(${f.x * 100}%, ${f.y * 100}%)`;
-        }
-        const fit = icon.fit ?? { s: 0.82, x: 0, y: 0 };
+        const fit = plain ? plain.fit : (icon.fit ?? { s: 0.82, x: 0, y: 0 });
         // app icons and filled-square logos already are a tile: let them become the container
-        if (contained && (icon.fullBleed || fit.f)) {
-            return `scale(${1.02 / (fit.b ?? 1)}) translate(${fit.x * 100}%, ${fit.y * 100}%)`;
-        }
-        const k = contained ? INSET : 1;
-        return `scale(${fit.s * k}) translate(${fit.x * 100}%, ${fit.y * 100}%)`;
+        const s = plain
+            ? fit.s * INSET
+            : contained && (icon.fullBleed || fit.f)
+              ? 1.02 / (fit.b ?? 1)
+              : fit.s * (contained ? INSET : 1);
+        return `scale(${s}) translate(${fit.x * 100}%, ${fit.y * 100}%)`;
     });
 
-    let mask = $state("");
-    // the colored icon stays hidden while the mask is being made, unless it cannot be made
-    let maskFailed = $state(false);
+    // the mask of an earlier tab is there with the first frame; otherwise it is built now
+    let built: { src: string; mask: string } | null = $state.raw(null);
+    const mask = $derived(!tint || !src ? "" : built?.src === src ? built.mask : cachedMask(src, opaque));
     $effect(() => {
-        mask = tint && src ? cachedMask(src, opaque) : "";
-        maskFailed = false;
-        if (!tint || !src) return;
+        // the browser's own favicon keeps its address when the picture changes: always looked at again
+        if (!tint || !src || (src.startsWith("data:") && cachedMask(src, opaque))) return;
         let alive = true;
-        tintMask(src, opaque).then((m) => alive && (mask = m), () => alive && (maskFailed = true));
+        const of = src;
+        tintMask(of, opaque).then(
+            (mask) => alive && (built = { src: of, mask }),
+            () => alive && (inColor = true),
+        );
         return () => (alive = false);
     });
-
-    const host = $derived.by(() => {
-        try {
-            return new URL(url).hostname.replace(/^www\./, "");
-        } catch {
-            return url;
-        }
+    // Its own colors were on screen (or there is no mask to be had): they stay until the mask is
+    // ready. Otherwise the icon waits for it, so a new tab doesn't flash them.
+    let inColor = $state(false);
+    $effect(() => {
+        if (src && !tint) inColor = true;
     });
+
+    const host = $derived(hostOf(url, url));
     const letter = $derived((title || host).trim().charAt(0).toUpperCase() || "?");
     const hue = $derived.by(() => {
         let h = 7;
@@ -138,7 +137,7 @@
     const colorPlate = $derived(
         !!local?.internal &&
             !tint &&
-            (brandState.id === "custom" || brandState.style === "color" || !getBrowserMeta(brandState.id).hasColor),
+            (brandState.id === "custom" || brandState.style === "color"),
     );
 </script>
 
@@ -175,9 +174,9 @@
             <span class="port">{local.label}</span>
         {/if}
     {:else if icon?.src}
-        <!-- both stay mounted so switching single-color mode crossfades -->
+        <!-- both stay mounted so switching single-color mode crossfades without a blank frame -->
         <img
-            class={[icon.fullBleed && !plain && "app", tint && !maskFailed && "hidden"]}
+            class={[icon.fullBleed && !plain && "app", tint && (mask || !inColor) && "hidden"]}
             src={plain?.src ?? src}
             alt=""
             decoding="async"
@@ -240,36 +239,30 @@
     }
 
     .contained {
+        --icon-plate: #fff;
+        --icon-plate-edge: rgb(0 0 0 / 0.06);
         overflow: hidden;
-        background: var(--icon-plate, #fff);
+        background: var(--icon-plate);
         box-shadow:
-            inset 0 1px 0 rgb(255 255 255 / 0.72),
-            0 0 0 1px var(--icon-plate-edge, rgb(0 0 0 / 0.06)),
+            inset 0 1px 0 var(--surface-highlight),
+            0 0 0 1px var(--icon-plate-edge),
             var(--shadow-tile);
-    }
-
-    .contained img.app {
-        border-radius: 0;
     }
 
     :global(:root[data-dark]) .contained {
         --icon-plate: color-mix(in srgb, var(--primary) 12%, var(--background));
         --icon-plate-edge: color-mix(in srgb, var(--primary) 10%, transparent);
-        box-shadow:
-            inset 0 1px 0 rgb(255 255 255 / 0.1),
-            0 0 0 1px var(--icon-plate-edge),
-            var(--shadow-tile);
     }
 
     @media (prefers-color-scheme: dark) {
         :global(:root:not([data-light])) .contained {
             --icon-plate: color-mix(in srgb, var(--primary) 12%, var(--background));
             --icon-plate-edge: color-mix(in srgb, var(--primary) 10%, transparent);
-            box-shadow:
-                inset 0 1px 0 rgb(255 255 255 / 0.1),
-                0 0 0 1px var(--icon-plate-edge),
-                var(--shadow-tile);
         }
+    }
+
+    .contained img.app {
+        border-radius: 0;
     }
 
     .tinted.app {

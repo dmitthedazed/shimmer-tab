@@ -3,12 +3,13 @@
 // The picture stays on this device; elsewhere the link shows its automatic icon.
 // They are squared and downscaled to 192 px WebP on upload and measured once like a site
 // icon (icons.ts analyze), so the icon containers, single color and dark knockout just work.
-import { analyze, siteIcon, type Fit, type SiteIcon } from "./icons";
+import { analyze, fitCanvas, loadImageBlob, siteIcon, type Fit, type SiteIcon } from "./icons";
 import { run, transact } from "./db";
+import { UUID_RE } from "./storage.svelte";
 
 const SIZE = 192;
 /** bigger files are refused before decoding */
-export const MAX_BYTES = 15 * 1024 * 1024;
+const MAX_BYTES = 15 * 1024 * 1024;
 const key = (id: string) => `ic:${id}`;
 /** ids no link used, and since when (localStorage), so removed links can still be undone */
 const ORPHANS = "icon-orphans";
@@ -22,28 +23,16 @@ export class IconError extends Error {
     }
 }
 
-function loadImage(blob: Blob): Promise<HTMLImageElement> {
-    return new Promise((resolve, reject) => {
-        const url = URL.createObjectURL(blob);
-        const img = new Image();
-        img.onload = () => resolve(img);
-        img.onerror = () => {
-            URL.revokeObjectURL(url);
-            reject(new IconError("not_read"));
-        };
-        img.src = url;
-    });
-}
-
 /** any pixel of the picture itself (not the padding around it) let through */
 function transparent(img: HTMLImageElement, w: number, h: number) {
     const n = 64;
-    const c = document.createElement("canvas");
-    c.width = c.height = n;
-    const ctx = c.getContext("2d", { willReadFrequently: true })!;
     const k = n / Math.max(w, h);
     const dw = Math.max(1, Math.round(w * k));
     const dh = Math.max(1, Math.round(h * k));
+    const c = document.createElement("canvas");
+    c.width = dw;
+    c.height = dh;
+    const ctx = c.getContext("2d", { willReadFrequently: true })!;
     ctx.drawImage(img, 0, 0, dw, dh);
     const { data } = ctx.getImageData(0, 0, dw, dh);
     for (let i = 3; i < data.length; i += 4) if (data[i] < 250) return true;
@@ -54,27 +43,20 @@ function transparent(img: HTMLImageElement, w: number, h: number) {
 async function prepare(file: Blob): Promise<Omit<Stored, "at">> {
     if (file.size > MAX_BYTES) throw new IconError("too_big");
     if (file.type && !file.type.startsWith("image/")) throw new IconError("not_read");
-    const img = await loadImage(file);
-    try {
-        const svg = file.type.includes("svg");
-        // an SVG without a size of its own draws at the tile size
-        const w = img.naturalWidth || (svg ? SIZE : 0);
-        const h = img.naturalHeight || (svg ? SIZE : 0);
-        if (!w || !h) throw new IconError("not_read");
-        const cover = !svg && !transparent(img, w, h);
-        const k = (cover ? Math.max : Math.min)(SIZE / w, SIZE / h);
-        const c = document.createElement("canvas");
-        c.width = c.height = SIZE;
-        const ctx = c.getContext("2d", { willReadFrequently: true })!;
-        ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(img, (SIZE - w * k) / 2, (SIZE - h * k) / 2, w * k, h * k);
-        const shape = analyze(ctx, SIZE);
-        const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/webp", 0.9));
-        if (!blob) throw new IconError("not_read");
-        return { blob, ...shape };
-    } finally {
-        URL.revokeObjectURL(img.src);
-    }
+    const img = await loadImageBlob(file).catch(() => {
+        throw new IconError("not_read");
+    });
+    const svg = file.type.includes("svg");
+    // an SVG without a size of its own draws at the tile size
+    const w = img.naturalWidth || (svg ? SIZE : 0);
+    const h = img.naturalHeight || (svg ? SIZE : 0);
+    if (!w || !h) throw new IconError("not_read");
+    const cover = !svg && !transparent(img, w, h);
+    const { canvas: c, ctx } = fitCanvas(img, SIZE, w, h, cover);
+    const shape = analyze(ctx, SIZE);
+    const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/webp", 0.9));
+    if (!blob) throw new IconError("not_read");
+    return { blob, ...shape };
 }
 
 /** stores a picture; returns the `icon` value for the link. Throws IconError. */
@@ -128,15 +110,12 @@ export async function customIcon(ref: string): Promise<SiteIcon | null> {
 export async function iconData(id: string): Promise<{ type: string; data: string } | null> {
     const v = await run<Stored | undefined>("readonly", (s) => s.get(key(id))).catch(() => undefined);
     if (!v?.blob) return null;
-    const bytes = new Uint8Array(await v.blob.arrayBuffer());
-    let bin = "";
-    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    return { type: v.blob.type, data: btoa(bin) };
+    return { type: v.blob.type, data: (await dataUrl(v.blob)).split(",")[1] ?? "" };
 }
 
 /** a picture from a backup, under its old id; goes through the same checks as an upload */
 export async function restoreIcon(id: string, data: unknown): Promise<boolean> {
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) return false;
+    if (!UUID_RE.test(id)) return false;
     const d = data as { type?: unknown; data?: unknown } | null;
     if (typeof d?.data !== "string" || typeof d.type !== "string" || !d.type.startsWith("image/")) return false;
     try {
