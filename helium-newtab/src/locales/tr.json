@@ -51,6 +51,7 @@
     "icons_for_every_site": "Icons for every site",
     "image": "Picture",
     "intro_animation": "Intro animation",
+    "language": "Language",
     "left": "Left",
     "lock": "Lock shortcuts",
     "logo_text": "Logo text",
@@ -76,6 +77,7 @@
     "view_release": "Details",
     "dismiss": "Dismiss",
     "speed_auto": "Effects were slowing this computer down, so they're off",
+    "sync_full": "Too many shortcuts to sync. They're saved on this device only",
     "undo": "Undo",
     "check_for_updates": "Check for updates",
     "updates_source": "Asks GitHub once a day",
@@ -444,5 +446,13 @@
     "backup_and_about": "Backup and about",
     "names_short": "Short",
     "names_full": "Full",
-    "icon_original": "Original colors"
+    "icon_original": "Original colors",
+    "bookmarks": "Bookmarks",
+    "bookmarks_allow": "Allow access",
+    "bookmarks_choose": "Choose folder",
+    "bookmarks_denied": "Showing a bookmarks folder needs access to your bookmarks",
+    "bookmarks_empty": "This bookmarks folder is empty",
+    "bookmarks_hint": "Follows the folder in your browser. Edit the bookmarks there",
+    "bookmarks_missing": "This bookmarks folder isn't in this browser",
+    "bookmarks_unsupported": "Bookmarks folders only work in the extension"
 }
