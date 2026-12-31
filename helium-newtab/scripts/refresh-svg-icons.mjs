@@ -1,4 +1,4 @@
-// Builds public/svg-icons.json: hostname → vector logos from svgl (https://svgl.app),
+// Builds public/svg-icons.tsv: hostname → vector logos from svgl (https://svgl.app),
 // so popular services get crisp SVG icons (with light/dark variants) instead of favicons.
 import { writeFile } from "node:fs/promises";
 
@@ -55,5 +55,13 @@ for (const [from, [to, path = "/"]] of Object.entries(aliases)) {
     (map[from] ??= []).push({ ...entry, p: "/" });
 }
 
-await writeFile(new URL("../public/svg-icons.json", import.meta.url), JSON.stringify(map));
+const stripSvg = (u) => (u.endsWith(".svg") && !u.startsWith("http") ? u.slice(0, -4) : u);
+const lines = [];
+for (const [host, arr] of Object.entries(map)) {
+    for (const e of arr) {
+        const p = e.p === "/" ? "" : e.p;
+        lines.push(e.s ? `${host}\t${p}\t${stripSvg(e.s)}` : `${host}\t${p}\t${stripSvg(e.l)}\t${stripSvg(e.d)}`);
+    }
+}
+await writeFile(new URL("../public/svg-icons.tsv", import.meta.url), lines.join("\n"));
 console.log(`Wrote ${count} svg icons for ${Object.keys(map).length} hosts`);

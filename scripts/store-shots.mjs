@@ -19,7 +19,7 @@ async function shot(name) {
 
 // warm caches first
 await r.setup({ ...base, background: "shimmer" }, { wait: 8000 });
-await r.ev(`fetch('bangs.json').then((res) => res.text())`);
+await r.ev(`fetch('bangs.bin').then((res) => res.arrayBuffer())`);
 
 if (theme === "dark") {
     // 1. the starfield with weather details

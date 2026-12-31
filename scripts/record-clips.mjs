@@ -160,7 +160,7 @@ await r.spring();
 await size(820);
 // warm-up (not recorded): icons and the bang catalog get fetched and cached
 await r.setup(base, { wait: 6000 });
-await r.ev(`fetch('bangs.json').then((res) => res.text())`);
+await r.ev(`fetch('bangs.bin').then((res) => res.arrayBuffer())`);
 
 for (const [name, run] of Object.entries(clips)) {
     if (only.length && !only.includes(name)) continue;

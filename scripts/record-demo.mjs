@@ -152,7 +152,7 @@ await send("Page.navigate", { url: "about:blank" });
 await sleep(300);
 await send("Page.navigate", { url: "chrome://newtab/" });
 await sleep(8000);
-await ev(`fetch('bangs.json').then(r => r.text())`);
+await ev(`fetch('bangs.bin').then(r => r.arrayBuffer())`);
 await send("Page.navigate", { url: "about:blank" });
 await sleep(500);
 

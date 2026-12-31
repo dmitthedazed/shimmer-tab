@@ -1,3 +1,4 @@
+import { encodeSvgDataUrl } from "./brand/brands";
 import { canReadSites, WEB } from "./permissions.svelte";
 
 // High-res site icons. The browser's favicon cache only has 16–32px icons, so we look
@@ -86,18 +87,23 @@ function loadUrl(src: string): Promise<HTMLImageElement> {
     });
 }
 
+/** Draws `img` centered into a square canvas of `size` px (`cover` crops to fill, else fits). */
+export function fitCanvas(img: HTMLImageElement, size: number, w: number, h: number, cover = false) {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+    ctx.imageSmoothingQuality = "high";
+    const k = (cover ? Math.max : Math.min)(size / w, size / h);
+    ctx.drawImage(img, (size - w * k) / 2, (size - h * k) / 2, w * k, h * k);
+    return { canvas, ctx };
+}
+
 /** Measures a (vector) image without rasterizing what we store. */
 export async function measure(src: string): Promise<{ fit: Fit; fullBleed: boolean } | null> {
     try {
         const img = await loadUrl(src);
         const n = 128;
-        const canvas = document.createElement("canvas");
-        canvas.width = canvas.height = n;
-        const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-        const w = img.naturalWidth || n;
-        const h = img.naturalHeight || n;
-        const k = n / Math.max(w, h);
-        ctx.drawImage(img, (n - w * k) / 2, (n - h * k) / 2, w * k, h * k);
+        const { ctx } = fitCanvas(img, n, img.naturalWidth || n, img.naturalHeight || n);
         return analyze(ctx, n);
     } catch {
         return null;
@@ -207,10 +213,10 @@ async function findCandidates(site: string): Promise<Candidate[]> {
         const doc = new DOMParser().parseFromString(await res.text(), "text/html");
         const abs = (href: string) => new URL(href, base).href;
 
-        const manifest = doc.querySelector<HTMLLinkElement>('link[rel~="manifest"]');
-        if (manifest?.getAttribute("href")) {
+        const manifestHref = doc.querySelector<HTMLLinkElement>('link[rel~="manifest"]')?.getAttribute("href");
+        if (manifestHref) {
             try {
-                const manifestUrl = abs(manifest.getAttribute("href")!);
+                const manifestUrl = abs(manifestHref);
                 const json = await (await get(manifestUrl, "application/json")).json();
                 for (const icon of json.icons ?? []) {
                     if (!icon?.src) continue;
@@ -254,13 +260,13 @@ async function findCandidates(site: string): Promise<Candidate[]> {
         .sort((a, b) => b.size - a.size || rank[b.kind] - rank[a.kind]);
 }
 
-function loadImage(blob: Blob): Promise<HTMLImageElement> {
+export function loadImageBlob(blob: Blob, timeoutMs = 0): Promise<HTMLImageElement> {
     return new Promise((resolve, reject) => {
         const url = URL.createObjectURL(blob);
         const img = new Image();
-        const timer = setTimeout(() => URL.revokeObjectURL(url), TIMEOUT);
+        const timer = timeoutMs ? setTimeout(() => URL.revokeObjectURL(url), timeoutMs) : 0;
         const cleanup = () => {
-            clearTimeout(timer);
+            if (timer) clearTimeout(timer);
             URL.revokeObjectURL(url);
         };
         img.onload = () => {
@@ -281,16 +287,7 @@ function rasterize(img: HTMLImageElement, svg: boolean): SiteIcon | null {
     const w = img.naturalWidth || (svg ? SIZE : 0);
     const h = img.naturalHeight || (svg ? SIZE : 0);
     if (!svg && Math.min(w, h) < MIN_SIZE) return null;
-
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = SIZE;
-    const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-    ctx.imageSmoothingQuality = "high";
-    const scale = SIZE / Math.max(w, h);
-    const dw = w * scale;
-    const dh = h * scale;
-    ctx.drawImage(img, (SIZE - dw) / 2, (SIZE - dh) / 2, dw, dh);
-
+    const { canvas, ctx } = fitCanvas(img, SIZE, w, h);
     return { src: canvas.toDataURL("image/png"), ...analyze(ctx, SIZE) };
 }
 
@@ -300,7 +297,7 @@ async function resolve(site: string): Promise<SiteIcon> {
             const blob = await (await get(candidate.url, "image/*")).blob();
             if (!blob.type.startsWith("image/") && candidate.kind !== "icon") continue;
             const svg = blob.type.includes("svg") || candidate.kind === "svg";
-            const icon = rasterize(await loadImage(blob), svg);
+            const icon = rasterize(await loadImageBlob(blob, TIMEOUT), svg);
             if (icon) return icon;
         } catch {}
     }
@@ -316,8 +313,18 @@ const SVGL = WEB
 let svgMap: Promise<Record<string, SvgEntry[]>> | undefined;
 
 function loadSvgMap() {
-    svgMap ??= fetch("svg-icons.json")
-        .then((r) => (r.ok ? r.json() : {}))
+    const addSvg = (u: string) => (u.startsWith("http") || u.endsWith(".svg") ? u : `${u}.svg`);
+    svgMap ??= fetch("svg-icons.tsv")
+        .then((r) => (r.ok ? r.text() : ""))
+        .then((text) => {
+            const map: Record<string, SvgEntry[]> = {};
+            for (const line of text.split("\n")) {
+                if (!line) continue;
+                const [host, p, a, b] = line.split("\t");
+                (map[host] ??= []).push(b !== undefined ? { p: p || "/", l: addSvg(a), d: addSvg(b) } : { p: p || "/", s: addSvg(a) });
+            }
+            return map;
+        })
         .catch(() => ({}));
     return svgMap;
 }
@@ -339,7 +346,7 @@ async function findSvg(url: string): Promise<SvgEntry | null> {
         const matches = entries.filter(
             (e) => e.p === "/" || path === e.p || path.startsWith(e.p + "/"),
         );
-        if (matches.length) return matches.sort((a, b) => b.p.length - a.p.length)[0];
+        if (matches.length) return matches.reduce((a, b) => (b.p.length > a.p.length ? b : a));
     }
     return null;
 }
@@ -356,8 +363,7 @@ async function svgDataUrl(file: string) {
         svg.setAttribute("width", String(box[2]));
         svg.setAttribute("height", String(box[3]));
     }
-    const text = new XMLSerializer().serializeToString(svg);
-    return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(text)))}`;
+    return encodeSvgDataUrl(new XMLSerializer().serializeToString(svg));
 }
 
 /** null when the logo has to wait; `down` tells whether svgl itself seems unreachable */

@@ -1,6 +1,6 @@
-// Bangs (!g, !yt, …) from Helium's own catalog, bundled as public/bangs.json
+// Bangs (!g, !yt, …) from Helium's own catalog, bundled as deflate-compressed public/bangs.bin
 // (refresh with `pnpm bangs:refresh`) and resolved like exsesx/helium-new-tab does.
-// The ~1 MB catalog is only fetched once a bang is typed.
+// The compact catalog is only fetched and decompressed once a bang is typed.
 import { createBangResolver } from "./lib/bangs.js";
 import type { CustomBang } from "./storage.svelte";
 
@@ -22,19 +22,26 @@ function resolveOwn(text: string): BangMatch | null {
 }
 
 let resolver: Resolver | null = $state(null);
-type Entry = { s: string; ts: string[]; u: string };
+type Entry = { s: string; ts: string[]; u: string; f?: number };
 let catalog: Entry[] = [];
 let request: Promise<void> | undefined;
 
 export const hasBang = (text: string) => /(?:^|\s)!\S+/.test(text);
 
-export function loadBangs() {
-    request ??= fetch("bangs.json")
+function loadBangs() {
+    request ??= fetch("bangs.bin")
         .then((res) => {
-            if (!res.ok) throw new Error("Bang catalog unavailable");
-            return res.json();
+            if (!res.ok || !res.body) throw new Error("Bang catalog unavailable");
+            return new Response(res.body.pipeThrough(new DecompressionStream("deflate-raw"))).text();
         })
-        .then((entries: Entry[]) => {
+        .then((text) => {
+            const entries: Entry[] = [];
+            for (const line of text.split("\n")) {
+                if (!line) continue;
+                const [s, ts, rawU, f] = line.split("\t");
+                const u = (/^https?:\/\//.test(rawU) ? rawU : `https://${rawU}`).replaceAll("{s}", "{searchTerms}");
+                entries.push(f ? { s, ts: ts.split(" "), u, f: Number(f) } : { s, ts: ts.split(" "), u });
+            }
             catalog = entries;
             resolver = createBangResolver(entries) as Resolver;
         })
