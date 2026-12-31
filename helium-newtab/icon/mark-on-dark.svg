@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- Shimmer Tab without its plate, for dark backgrounds: the same bands as icon.svg -->
+  <linearGradient id="mark-on-dark-bands">
+    <stop offset="0.2" stop-color="#fff"/>
+    <stop offset="0.2" stop-color="#d6dcf6"/>
+    <stop offset="0.4" stop-color="#d6dcf6"/>
+    <stop offset="0.4" stop-color="#aeb9ed"/>
+    <stop offset="0.6" stop-color="#aeb9ed"/>
+    <stop offset="0.6" stop-color="#8596e3"/>
+    <stop offset="0.8" stop-color="#8596e3"/>
+    <stop offset="0.8" stop-color="#677cdd"/>
+  </linearGradient>
+  <circle cx="256" cy="256" r="256" fill="url(#mark-on-dark-bands)"/>
+</svg>

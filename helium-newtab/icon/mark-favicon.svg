@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- mark-mono for the tab icon: a favicon has no text color, so it follows the light or dark theme -->
+  <style>
+    svg { color: #0d1c64; }
+    @media (prefers-color-scheme: dark) { svg { color: #e3e6f2; } }
+  </style>
+  <linearGradient id="mark-favicon-bands">
+    <stop offset="0.2" stop-color="#fff"/>
+    <stop offset="0.2" stop-color="#fff" stop-opacity=".8"/>
+    <stop offset="0.4" stop-color="#fff" stop-opacity=".8"/>
+    <stop offset="0.4" stop-color="#fff" stop-opacity=".62"/>
+    <stop offset="0.6" stop-color="#fff" stop-opacity=".62"/>
+    <stop offset="0.6" stop-color="#fff" stop-opacity=".46"/>
+    <stop offset="0.8" stop-color="#fff" stop-opacity=".46"/>
+    <stop offset="0.8" stop-color="#fff" stop-opacity=".32"/>
+  </linearGradient>
+  <!-- the bands are a mask: every copy on a page keeps its own color -->
+  <mask id="mark-favicon-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512" style="mask-type:alpha">
+    <path fill="url(#mark-favicon-bands)" d="M0 0h512v512H0z"/>
+  </mask>
+  <circle cx="256" cy="256" r="256" fill="currentColor" mask="url(#mark-favicon-mask)"/>
+</svg>
