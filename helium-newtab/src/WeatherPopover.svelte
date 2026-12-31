@@ -2,7 +2,7 @@
     // Anchored weather forecast popover: opens on hover (with intent delay), focus,
     // or click/tap without chasing the cursor, clamped cleanly inside the viewport.
     import { tick } from "svelte";
-    import { t } from "./i18n";
+    import { locale, t } from "./i18n";
     import { ms, panelPop, pop, speed } from "./motion";
     import WeatherIcon from "./WeatherIcon.svelte";
     import { describe, type Weather } from "./weather";
@@ -20,18 +20,20 @@
     let trigger: HTMLButtonElement | undefined = $state();
     let card: HTMLDivElement | undefined = $state();
     let open = $state(false);
-    let pinned = $state(false);
+    let pinned = false;
     let pos = $state({ left: 0, top: 0, originX: "50%" });
 
     let enterTimer: ReturnType<typeof setTimeout> | undefined;
     let leaveTimer: ReturnType<typeof setTimeout> | undefined;
     let suppressFocusOpen = false;
 
+    const timeFmt = $derived(new Intl.DateTimeFormat(locale, { hour: "numeric", minute: hour12 ? undefined : "2-digit", hour12 }));
+    const dayFmt = new Intl.DateTimeFormat(locale, { weekday: "short" });
+    const nextDays = $derived(w.days?.slice(1) ?? []);
     const weekRange = $derived.by(() => {
-        const days = w.days?.slice(1) ?? [];
-        if (!days.length) return { min: 0, span: 1 };
-        const min = Math.min(...days.map((d) => d.low));
-        const max = Math.max(...days.map((d) => d.high));
+        if (!nextDays.length) return { min: 0, span: 1 };
+        const min = Math.min(...nextDays.map((d) => d.low));
+        const max = Math.max(...nextDays.map((d) => d.high));
         return { min, span: Math.max(1, max - min) };
     });
 
@@ -43,15 +45,15 @@
     function place() {
         if (!trigger || !card) return;
         const tRect = trigger.getBoundingClientRect();
-        const cRect = card.getBoundingClientRect();
+        // offsetWidth/Height ignore panelPop's initial scale(0.96) transform
+        const cw = card.offsetWidth;
+        const ch = card.offsetHeight;
         const pad = 16;
         const anchorX = tRect.left + tRect.width / 2;
-        const rawLeft = anchorX - cRect.width / 2;
-        const left = Math.max(pad, Math.min(innerWidth - cRect.width - pad, rawLeft));
+        const left = Math.max(pad, Math.min(innerWidth - cw - pad, anchorX - cw / 2));
         const belowTop = tRect.bottom + 10;
-        const fitsBelow = belowTop + cRect.height <= innerHeight - pad;
-        const top = fitsBelow ? belowTop : Math.max(pad, tRect.top - cRect.height - 10);
-        const originX = `${Math.max(16, Math.min(cRect.width - 16, anchorX - left)).toFixed(1)}px`;
+        const top = belowTop + ch <= innerHeight - pad ? belowTop : Math.max(pad, tRect.top - ch - 10);
+        const originX = `${Math.max(16, Math.min(cw - 16, anchorX - left)).toFixed(1)}px`;
         pos = { left, top, originX };
     }
 
@@ -114,6 +116,9 @@
     }
 </script>
 
+<!-- "13 km/h" and "-5°" keep their order in Arabic and Hebrew -->
+{#snippet ltr(text: string)}<span dir="ltr">{text}</span>{/snippet}
+
 <svelte:window onkeydown={onKeyDown} onpointerdown={onPointerDownOutside} onresize={() => open && place()} />
 
 <button
@@ -135,7 +140,7 @@
         </span>
     {/key}
     {#key `${w.temp}${w.unit}`}
-        <span in:pop={{ from: 0.9, duration: ms(200) }}>{w.temp}°</span>
+        <span in:pop={{ from: 0.9, duration: ms(200) }}>{@render ltr(`${w.temp}°`)}</span>
     {/key}
 </button>
 
@@ -154,7 +159,7 @@
 >
     {#if open}
         <div
-            class="weather-details"
+            class="weather-details glass-surface"
             transition:panelPop={{ from: 0.96, y: -6, duration: 190, outDuration: 120 }}
             onoutroend={closePopover}
         >
@@ -163,7 +168,7 @@
                     <WeatherIcon kind={info.kind} day={w.day} />
                 </span>
                 <div class="wd-summary">
-                    <div class="wd-temp">{w.temp}°{w.unit}</div>
+                    <div class="wd-temp">{@render ltr(`${w.temp}°${w.unit}`)}</div>
                     <div class="wd-label">{info.label}</div>
                 </div>
             </div>
@@ -171,35 +176,35 @@
                 <div class="wd-place">{[w.place, w.country].filter(Boolean).join(", ")}</div>
             {/if}
             <dl>
-                {#if w.feels !== undefined}<dt>{t("feels_like")}</dt><dd>{w.feels}°</dd>{/if}
-                {#if w.high !== undefined && w.low !== undefined}<dt>{t("high_low")}</dt><dd>{w.high}° / {w.low}°</dd>{/if}
+                {#if w.feels !== undefined}<dt>{t("feels_like")}</dt><dd>{@render ltr(`${w.feels}°`)}</dd>{/if}
+                {#if w.high !== undefined && w.low !== undefined}<dt>{t("high_low")}</dt><dd>{@render ltr(`${w.high}°`)} / {@render ltr(`${w.low}°`)}</dd>{/if}
                 {#if w.rain !== undefined}<dt>{t("precipitation")}</dt><dd>{w.rain}%</dd>{/if}
                 {#if w.humidity !== undefined}<dt>{t("humidity")}</dt><dd>{w.humidity}%</dd>{/if}
-                {#if w.wind !== undefined}<dt>{t("wind")}</dt><dd>{w.wind} {w.unit === "F" ? "mph" : "km/h"}</dd>{/if}
+                {#if w.wind !== undefined}<dt>{t("wind")}</dt><dd>{@render ltr(`${w.wind} ${w.unit === "F" ? "mph" : "km/h"}`)}</dd>{/if}
             </dl>
             {#if w.hours?.length}
                 <div class="wd-hours">
                     {#each w.hours as h (h.at)}
                         <span class="wd-hour">
-                            <small>{new Date(h.at).toLocaleTimeString([], { hour: "numeric", minute: hour12 ? undefined : "2-digit", hour12 })}</small>
+                            <small>{timeFmt.format(new Date(h.at))}</small>
                             <WeatherIcon kind={describe(h.code).kind} day={h.day} />
-                            <span class="wd-hour-temp">{h.temp}°</span>
+                            <span class="wd-hour-temp">{@render ltr(`${h.temp}°`)}</span>
                         </span>
                     {/each}
                 </div>
             {/if}
-            {#if (w.days?.length ?? 0) > 1}
+            {#if nextDays.length}
                 <div class="wd-days">
-                    {#each w.days!.slice(1) as d (d.date)}
+                    {#each nextDays as d (d.date)}
                         {@const start = ((d.low - weekRange.min) / weekRange.span) * 100}
                         {@const size = Math.max(10, ((d.high - d.low) / weekRange.span) * 100)}
-                        <span class="wd-day">{new Date(`${d.date}T12:00`).toLocaleDateString([], { weekday: "short" })}</span>
+                        <span class="wd-day">{dayFmt.format(new Date(`${d.date}T12:00`))}</span>
                         <span class="wd-day-icon"><WeatherIcon kind={describe(d.code).kind} day /></span>
-                        <span class="wd-low">{d.low}°</span>
+                        <span class="wd-low">{@render ltr(`${d.low}°`)}</span>
                         <span class="wd-track" aria-hidden="true">
                             <i style:left="{start}%" style:width="{size}%"></i>
                         </span>
-                        <span class="wd-high">{d.high}°</span>
+                        <span class="wd-high">{@render ltr(`${d.high}°`)}</span>
                     {/each}
                 </div>
             {/if}
@@ -280,11 +285,6 @@
         max-width: min(300px, calc(100vw - 32px));
         padding: 14px 16px;
         border-radius: 18px;
-        background: var(--surface-glass-bg);
-        backdrop-filter: var(--glass-filter);
-        outline: 1.5px solid var(--surface-edge);
-        outline-offset: -1.5px;
-        box-shadow: var(--surface-shadow-glass);
         color: var(--primary);
         font-variant-numeric: tabular-nums;
         text-shadow: none;
@@ -354,7 +354,7 @@
 
     .weather-details dd {
         margin: 0;
-        text-align: right;
+        text-align: end;
         color: var(--primary);
         font-weight: 500;
     }
@@ -412,13 +412,13 @@
 
     .wd-low {
         color: var(--tertiary);
-        text-align: right;
+        text-align: end;
     }
 
     .wd-high {
         color: var(--primary);
         font-weight: 500;
-        text-align: right;
+        text-align: end;
     }
 
     .wd-track {

@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { t } from "./i18n";
+    import { locale, t } from "./i18n";
     import { onMount, tick } from "svelte";
     import { undo } from "./undo.svelte";
     import { drop, menuPop, morphPage, ms, panelPop, pop, recede, reducedMotion as isReducedMotion, reveal, scrollFade, setMotionSpeed, still } from "./motion";
@@ -234,9 +234,12 @@
     }
 
     // the column hugs one edge of the page instead of the center
-    const side = $derived(
-        settings.align === "left" ? "flex-start" : settings.align === "right" ? "flex-end" : undefined,
-    );
+    // PositionPad stays physically left/center/right even in RTL, so flip flex-start/flex-end
+    const side = $derived.by(() => {
+        if (settings.align === "center") return undefined;
+        const rtl = document.documentElement.dir === "rtl";
+        return (settings.align === "left") !== rtl ? "flex-start" : "flex-end";
+    });
 
     // A new side glides everything over instead of jumping: each piece is measured before
     // the change and played back from where it was (FLIP). Only leaves move, so nothing
@@ -551,7 +554,7 @@
     });
 
     const time = $derived(
-        now.toLocaleTimeString([], {
+        now.toLocaleTimeString(locale, {
             hour: "2-digit",
             minute: "2-digit",
             second: settings.seconds ? "2-digit" : undefined,
@@ -559,7 +562,7 @@
         }),
     );
     const date = $derived(
-        now.toLocaleDateString([], { weekday: "short", day: "numeric", month: "long" }),
+        now.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "long" }),
     );
     // active browser/custom logo and tab favicon follow settings and detected browser
     $effect(() => {
@@ -1261,7 +1264,7 @@
                     <span class="answer-check" in:pop={{ from: 0.5, duration: 160 }}><IconCheck /></span>
                     <span>{t("copied")}</span>
                 {:else}
-                    <span>= {result.text}</span>
+                    <span dir="ltr">= {result.text}</span>
                 {/if}
             </button>
         {/if}
@@ -1284,7 +1287,7 @@
                                     <IconBang />
                                 {/if}
                             </span>
-                            <span class="bang-trigger">!{item.trigger}</span>
+                            <span class="bang-trigger" dir="ltr">!{item.trigger}</span>
                             <span class="bang-service">{item.service}</span>
                         </button>
                     </li>
@@ -1313,7 +1316,7 @@
                                     {/if}
                                 </span>
                                 <span class="place-title">{row.place.title}</span>
-                                <span class="place-url">{shortUrl(row.place.url)}</span>
+                                <span class="place-url" dir="ltr">{shortUrl(row.place.url)}</span>
                                 <span class={["place-kind", row.place.kind === "tab" && "is-tab"]}>
                                     {row.place.kind === "tab" ? t("place_tab") : row.place.kind === "bookmark" ? t("place_bookmark") : t("history")}
                                 </span>
@@ -1883,7 +1886,7 @@
     }
 
     .search.has-text :global(.input-field) {
-        padding-right: 44px;
+        padding-inline-end: 44px;
     }
 
     /* folded away along with the gap under it, but still focusable, so type-to-search
@@ -1909,7 +1912,6 @@
     .answer {
         position: absolute;
         top: calc(100% + 6px);
-        left: 50%;
         display: inline-flex;
         align-items: center;
         gap: 5px;
@@ -1923,16 +1925,19 @@
         font-size: 14px;
         font-variant-numeric: tabular-nums;
         color: var(--secondary);
-        transform: translateX(-50%);
         cursor: pointer;
         transition:
             background-color calc(0.16s * var(--motion, 1)) var(--ease-out),
             color calc(0.16s * var(--motion, 1)) var(--ease-out);
     }
 
+    .shell:not(.side) .answer {
+        left: 50%;
+        transform: translateX(-50%);
+    }
+
     .shell.side .answer {
-        left: 8px;
-        transform: none;
+        inset-inline-start: 8px;
     }
 
     .answer:hover {
@@ -1995,6 +2000,7 @@
         min-width: 64px;
         color: var(--secondary);
         font-variant-numeric: tabular-nums;
+        unicode-bidi: isolate;
     }
 
     .bang-list .active .bang-trigger {
@@ -2008,7 +2014,7 @@
     }
 
     .places {
-        text-align: left;
+        text-align: start;
     }
 
     .place-title,
@@ -2039,7 +2045,7 @@
     .clear-button {
         position: absolute;
         top: calc(50% - 14px);
-        right: 10px;
+        inset-inline-end: 10px;
         display: grid;
         place-items: center;
         width: 28px;
@@ -2081,7 +2087,7 @@
     .engine-button {
         position: absolute;
         top: calc(50% - 14px);
-        left: 11px;
+        inset-inline-start: 11px;
         width: 28px;
         height: 28px;
         min-height: 0;
@@ -2123,9 +2129,9 @@
     .service-name {
         max-width: 30vw;
         overflow: hidden;
-        margin-left: 8px;
-        padding-right: 10px;
-        border-right: 1px solid color-mix(in srgb, var(--secondary) 40%, transparent);
+        margin-inline-start: 8px;
+        padding-inline-end: 10px;
+        border-inline-end: 1px solid color-mix(in srgb, var(--secondary) 40%, transparent);
         color: var(--primary);
         font-size: 16px;
         line-height: 20px;
@@ -2144,7 +2150,7 @@
 
     .corner {
         position: fixed;
-        right: 20px;
+        inset-inline-end: 20px;
         bottom: 20px;
         z-index: 3;
         display: flex;

@@ -1,14 +1,14 @@
 <script lang="ts">
-    import { onDestroy } from "svelte";
-    import { Button, Link, Toggle } from "@imput/helium-prism";
-    import { t } from "../i18n";
+    import { onDestroy, onMount, tick } from "svelte";
+    import { Button, Dropdown, Link, Toggle } from "@imput/helium-prism";
+    import { languages, t } from "../i18n";
     import { pop } from "../motion";
     import { WEB } from "../permissions.svelte";
     import { fromZip } from "../updates";
     import { version } from "../../package.json";
     import { offerUndo } from "../undo.svelte";
     import { exportSettings, importSettings, resetSettings } from "../backup.svelte";
-    import type { Settings } from "../storage.svelte";
+    import { sync, type Settings } from "../storage.svelte";
     import Row from "../Row.svelte";
     import List from "./List.svelte";
 
@@ -20,6 +20,18 @@
     let confirmReset = $state(false);
     let resetTimer: ReturnType<typeof setTimeout> | undefined;
     onDestroy(() => clearTimeout(resetTimer));
+
+    // the strings are read once, as the page opens: a new language opens it again, back here
+    const HERE = "#settings-data";
+    async function setLanguage(value: string) {
+        settings.language = value;
+        await tick(); // saved to the mirror, where i18n.ts looks
+        history.replaceState(null, "", HERE);
+        location.reload();
+    }
+    onMount(() => {
+        if (location.hash === HERE) history.replaceState(null, "", location.pathname + location.search);
+    });
 
     // a backup replaces everything: the old settings stay one Undo away
     const keep = () => {
@@ -60,6 +72,18 @@
 </script>
 
 <List>
+    <Row name={t("language")}>
+        <Dropdown
+            width="186px"
+            name="language"
+            aria-label={t("language")}
+            options={[{ value: "", label: t("browser_default") }, ...languages()]}
+            value={settings.language}
+            onchange={(e) => setLanguage(e.currentTarget.value)}
+        />
+    </Row>
+</List>
+<List>
     <Row name={t("backup")} desc={t("backup_replaces")}>
         <div class="pair">
             <Button
@@ -82,12 +106,16 @@
     bind:this={importInput}
     class="s-file"
     type="file"
+    name="backup-file"
     accept="application/json,.json"
     onchange={(e) => pickBackup(e.currentTarget.files?.[0])}
 />
+{#if sync.full}
+    <p class="s-note" role="status">{t("sync_full")}</p>
+{/if}
 {#if note}
     {#key note}
-        <p class={["s-note", noteError && "error"]} role={noteError ? "alert" : "status"} transition:pop={{ from: 0.96, duration: 150 }}>{note}</p>
+        <p class={["s-note", noteError && "s-error"]} role={noteError ? "alert" : "status"} transition:pop={{ from: 0.96, duration: 150 }}>{note}</p>
     {/key}
 {/if}
 
@@ -105,9 +133,5 @@
     .pair {
         display: flex;
         gap: var(--gap-1);
-    }
-
-    .error {
-        color: var(--danger);
     }
 </style>

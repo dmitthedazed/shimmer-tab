@@ -104,7 +104,7 @@ Each icon is measured on a canvas and scaled by area, so round, square and wide 
 
 ## Translations
 
-Every string is in [`helium-newtab/src/locales/en.json`](helium-newtab/src/locales/en.json), translated on [Crowdin](https://crowdin.com). The page follows the browser's language.
+Every string is in [`helium-newtab/src/locales/en.json`](helium-newtab/src/locales/en.json), translated on [Crowdin](https://crowdin.com). The page follows the browser's language, or the one picked in the settings.
 
 ## Credits
 

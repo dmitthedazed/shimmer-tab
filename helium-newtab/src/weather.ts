@@ -1,4 +1,5 @@
-import { t } from "./i18n";
+import { readLs, writeLs } from "./db";
+import { locale, t } from "./i18n";
 // Current weather from Open-Meteo (no key) for a manually set city.
 export type Weather = {
     temp: number;
@@ -32,11 +33,11 @@ export type WeatherProblem = "city" | "offline" | null;
 let problem: WeatherProblem = null;
 export const weatherProblem = () => problem;
 
+const cacheKey = (city: string, fahrenheit: boolean) => `${city.trim().toLowerCase()}|${fahrenheit}${locale ? `|${locale}` : ""}`; // the place's name comes in the language
+
 function failed(key: string, why: Exclude<WeatherProblem, null>) {
     problem = why;
-    try {
-        localStorage.setItem(ATTEMPT, JSON.stringify({ key, at: Date.now(), problem: why }));
-    } catch {}
+    writeLs(ATTEMPT, JSON.stringify({ key, at: Date.now(), problem: why }));
 }
 
 type Place = { lat: number; lon: number; name: string; country?: string };
@@ -45,8 +46,9 @@ async function geocode(city: string): Promise<Place | null> {
     const url = new URL("https://geocoding-api.open-meteo.com/v1/search");
     url.searchParams.set("name", city);
     url.searchParams.set("count", "1");
-    url.searchParams.set("language", navigator.language.split("-")[0] || "en");
+    url.searchParams.set("language", (locale ?? navigator.language).split("-")[0] || "en");
     const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) throw new Error(`geocode ${res.status}`);
     const hit = (await res.json()).results?.[0];
     return hit ? { lat: hit.latitude, lon: hit.longitude, name: hit.name, country: hit.country } : null;
 }
@@ -87,9 +89,9 @@ let cachedRaw: string | null | undefined = undefined;
 let cachedObj: { key?: string; at?: number; weather?: Weather } | null = null;
 
 function readCache() {
+    const raw = readLs(CACHE);
+    if (raw === cachedRaw) return cachedObj;
     try {
-        const raw = localStorage.getItem(CACHE);
-        if (raw === cachedRaw) return cachedObj;
         cachedRaw = raw;
         cachedObj = JSON.parse(raw ?? "null");
         return cachedObj;
@@ -101,13 +103,13 @@ function readCache() {
 /** Last fetched weather for these settings, even if stale; for the first frame. */
 export function peekWeather(city: string, fahrenheit: boolean): Weather | null {
     const cached = readCache();
-    return cached?.key === `${city.trim().toLowerCase()}|${fahrenheit}` ? (cached.weather ?? null) : null;
+    return cached?.key === cacheKey(city, fahrenheit) ? (cached.weather ?? null) : null;
 }
 
 export async function getWeather(city: string, fahrenheit: boolean): Promise<Weather | null> {
-    const key = `${city.trim().toLowerCase()}|${fahrenheit}`;
+    const key = cacheKey(city, fahrenheit);
     const cached = readCache();
-    if (cached?.key === key && typeof cached.at === "number" && Date.now() - cached.at < MAX_AGE) {
+    if (cached?.key === key && typeof cached.at === "number" && Date.now() >= cached.at && Date.now() - cached.at < MAX_AGE) {
         problem = null;
         return cached.weather ?? null;
     }
@@ -117,9 +119,9 @@ export async function getWeather(city: string, fahrenheit: boolean): Promise<Wea
     const stale = cached?.key === key ? (cached.weather ?? null) : null;
     try {
         // per city, so typing a new one is never held back
-        const last = JSON.parse(localStorage.getItem(ATTEMPT) ?? "null");
-        if (last?.key === key && Date.now() - last.at < BACKOFF) return (problem = last.problem ?? null), stale;
-        localStorage.setItem(ATTEMPT, JSON.stringify({ key, at: Date.now() }));
+        const last = JSON.parse(readLs(ATTEMPT) ?? "null");
+        if (last?.key === key && last.at <= Date.now() && Date.now() - last.at < BACKOFF) return (problem = last.problem ?? null), stale;
+        writeLs(ATTEMPT, JSON.stringify({ key, at: Date.now() }));
     } catch {}
 
     try {
@@ -143,7 +145,9 @@ export async function getWeather(city: string, fahrenheit: boolean): Promise<Wea
             url.searchParams.set("temperature_unit", "fahrenheit");
             url.searchParams.set("wind_speed_unit", "mph");
         }
-        const data = await (await fetch(url, { signal: AbortSignal.timeout(8000) })).json();
+        const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+        if (!res.ok) throw new Error(`forecast ${res.status}`);
+        const data = await res.json();
         const { current, daily } = data;
         const round = (n: unknown) => (typeof n === "number" ? Math.round(n) : undefined);
         const weather: Weather = {
@@ -163,14 +167,12 @@ export async function getWeather(city: string, fahrenheit: boolean): Promise<Wea
             hours: hoursFrom(data.hourly, current.time),
             days: daysFrom(daily),
         };
-        try {
-            const payload = { key, at: Date.now(), weather };
-            const json = JSON.stringify(payload);
-            localStorage.setItem(CACHE, json);
-            cachedRaw = json;
-            cachedObj = payload;
-            localStorage.removeItem(ATTEMPT);
-        } catch {}
+        const payload = { key, at: Date.now(), weather };
+        const json = JSON.stringify(payload);
+        writeLs(CACHE, json);
+        cachedRaw = json;
+        cachedObj = payload;
+        writeLs(ATTEMPT, null);
         return weather;
     } catch {
         failed(key, "offline");
