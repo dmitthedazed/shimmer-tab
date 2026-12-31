@@ -81,7 +81,7 @@ const rules: [Pool, number, (c: Ctx) => boolean][] = [
 ];
 
 /** Western Easter Sunday as [month, day] (anonymous Gregorian algorithm). */
-export function easter(y: number): [number, number] {
+function easter(y: number): [number, number] {
     const a = y % 19;
     const b = Math.floor(y / 100);
     const c = y % 100;
@@ -121,22 +121,24 @@ export type Greeting = { id: string; text: string };
 const fill = (text: string, c: Ctx) => text.replace("{year}", String(c.y)).replace("{next}", String(c.y + 1));
 
 /** One line for this moment, never `previousId` again; `random` makes it deterministic. */
-export function pickGreeting(date: Date, previousId?: string | null, random = Math.random): Greeting {
+function pickGreeting(date: Date, previousId?: string | null, random = Math.random): Greeting {
     const g = table();
     const c = context(date);
     const pools = rules.flatMap(([pool, weight, when]) => {
         if (!when(c)) return [];
-        const ids = g[pool].map((_, i) => `${pool}.${i}`).filter((id) => id !== previousId);
-        return ids.length ? [{ pool, weight, ids }] : [];
+        const list = g[pool];
+        const prevIdx = previousId?.startsWith(`${pool}.`) ? Number(previousId.slice(pool.length + 1)) : -1;
+        const indices = list.map((_, i) => i).filter((i) => i !== prevIdx);
+        return indices.length ? [{ pool, weight, indices }] : [];
     });
     let x = random() * pools.reduce((sum, p) => sum + p.weight, 0);
     const p = pools.find((p) => (x -= p.weight) < 0) ?? pools[0];
-    const id = p.ids[Math.floor(random() * p.ids.length)];
-    return { id, text: fill(g[p.pool][Number(id.slice(p.pool.length + 1))], c) };
+    const i = p.indices[Math.floor(random() * p.indices.length)];
+    return { id: `${p.pool}.${i}`, text: fill(g[p.pool][i], c) };
 }
 
 /** how long one line is kept, so opening tabs in a row doesn't reroll it */
-export const HOLD = 60 * 60 * 1000;
+const HOLD = 60 * 60 * 1000;
 
 export type Held = { id: string; at: number };
 
