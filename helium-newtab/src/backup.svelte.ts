@@ -4,7 +4,7 @@
 import { brandImages, restoreBrandImages } from "./brand/customBrand.svelte";
 import { t } from "./i18n";
 import { iconData, restoreIcon } from "./customIcons";
-import { countLinks, defaults, iconIds, normalize, parseShortcuts, type Settings } from "./storage.svelte";
+import { countLinks, defaults, iconIds, normalize, parseShortcutsJson, type Settings } from "./storage.svelte";
 
 const FORMAT = "shimmer-tab";
 const OLD_FORMATS = ["helium-prism-newtab"];
@@ -27,22 +27,22 @@ export async function exportSettings(settings: Settings) {
     return t("saved_to_your_downloads");
 }
 
-/** a backup replaces the settings; a list of links (or a Yet Another Speed Dial export) is added to the shortcuts */
+/** a backup replaces the settings, all but the language the page is in; a list of links (or a Yet Another Speed Dial export) is added to the shortcuts */
 export async function importSettings(file: File, settings: Settings) {
     try {
         const data = JSON.parse(await file.text());
-        const added = Array.isArray(data) || Array.isArray(data?.shortcuts) || Array.isArray(data?.yasd?.bookmarks) ? parseShortcuts(JSON.stringify(data)) : [];
+        const added = Array.isArray(data) || Array.isArray(data?.shortcuts) || Array.isArray(data?.yasd?.bookmarks) ? parseShortcutsJson(data) : [];
         if (added.length) {
             settings.links = [...settings.links, ...added];
             return { ok: true, text: t("shortcuts_added", { count: countLinks(added) }) };
         }
         const raw = data?.format === FORMAT || OLD_FORMATS.includes(data?.format) ? data.settings : data;
-        if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error();
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, text: t("that_file_isn_t") };
         // pictures first, so the shortcuts that use them show them right away
         const icons = data?.icons && typeof data.icons === "object" ? data.icons : {};
-        for (const [id, icon] of Object.entries(icons)) await restoreIcon(id, icon);
+        await Promise.all(Object.entries(icons).map(([id, icon]) => restoreIcon(id, icon)));
         await restoreBrandImages(data?.brand);
-        Object.assign(settings, normalize(raw));
+        Object.assign(settings, normalize(raw), { language: settings.language });
         return { ok: true, text: t("backup_loaded") };
     } catch {
         return { ok: false, text: t("that_file_isn_t") };
@@ -50,6 +50,6 @@ export async function importSettings(file: File, settings: Settings) {
 }
 
 export function resetSettings(settings: Settings) {
-    Object.assign(settings, structuredClone(defaults));
+    Object.assign(settings, structuredClone(defaults), { language: settings.language });
     return t("back_to_defaults");
 }

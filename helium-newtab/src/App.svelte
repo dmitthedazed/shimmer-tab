@@ -39,11 +39,15 @@
     import { holdGreeting } from "./greetings";
     import { sweepIcons } from "./customIcons";
     import {
+        dialogOpen,
+        FULL_TOLD,
         iconIds,
         loadCached,
         load,
         normalizeUrl,
         save,
+        sync,
+        watchSettings,
         favicon,
         type Settings as SettingsData,
         type Shortcut,
@@ -210,6 +214,9 @@
             settings.effectsAuto = true;
         });
     });
+    // said once, until they fit again; Backup and about keeps saying it
+    let fullTold = $state(readLs(FULL_TOLD) !== null);
+    const fullNotice = $derived(sync.full && !fullTold);
     const speedNotice = $derived(settings.effectsAuto && settings.effects === "performance");
 
     // the picture is moved and resized on the page itself: the settings step aside
@@ -413,6 +420,7 @@
         let sweepIdle = 0;
         let weatherIdle = 0;
         let gone = false;
+        let offSettings: (() => void) | undefined;
         if (settings.weather || settings.background === "weather") {
             weatherIdle = requestIdleCallback(() => {
                 if (!gone && settings.weather) void loadWeatherPopover();
@@ -422,6 +430,7 @@
             if (gone) return;
             settings = s;
             ready = true;
+            offSettings = watchSettings(() => settings, (changed) => Object.assign(settings, changed));
             if (s.weather && !weatherPopoverView) void loadWeatherPopover();
             // uploaded icons no shortcut uses any more, once the page has settled
             sweepTimer = setTimeout(() => {
@@ -437,6 +446,7 @@
         const offScheme = onSchemeChange(syncTheme);
         return () => {
             gone = true;
+            offSettings?.();
             clearTimeout(sweepTimer);
             if (sweepIdle) cancelIdleCallback(sweepIdle);
             if (weatherIdle) cancelIdleCallback(weatherIdle);
@@ -1006,7 +1016,7 @@
     {/await}
 {/if}
 
-<!-- one at a time: an update first, then the switch to Speed -->
+<!-- one at a time: an update first, then settings that don't sync, then the switch to Speed -->
 {#if notice && !settings.quiet && !settingsOpen}
     {#await loadNotice() then { default: UpdateNotice }}
         <UpdateNotice
@@ -1014,6 +1024,16 @@
             ondismiss={() => {
                 dismiss(notice!);
                 notice = null;
+            }}
+        />
+    {/await}
+{:else if fullNotice && !settings.quiet && !settingsOpen}
+    {#await loadNotice() then { default: UpdateNotice }}
+        <UpdateNotice
+            notice={{ kind: "full" }}
+            ondismiss={() => {
+                fullTold = true;
+                writeLs(FULL_TOLD, "1");
             }}
         />
     {/await}
