@@ -58,6 +58,7 @@ export async function suggestions(engine: string, text: string, signal: AbortSig
     const endpoint = suggestEndpoint(engine);
     if (!endpoint) return [];
     const res = await fetch(fill(endpoint, text), { signal, credentials: "omit" });
+    if (!res.ok) return [];
     const data = await res.json();
     // unique: they key the list
     return Array.isArray(data?.[1]) ? [...new Set(data[1].filter((s: unknown) => typeof s === "string"))].slice(0, 6) as string[] : [];

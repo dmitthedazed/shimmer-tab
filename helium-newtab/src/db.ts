@@ -4,6 +4,23 @@
 const DB = "shimmer-tab";
 const STORE = "kv";
 
+/** Safe localStorage read (returns null if blocked or unavailable). */
+export function readLs(key: string): string | null {
+    try {
+        return localStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
+/** Safe localStorage write; passing `null` removes the key. */
+export function writeLs(key: string, value: string | null) {
+    try {
+        if (value === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, value);
+    } catch {}
+}
+
 let cached: Promise<IDBDatabase> | null = null;
 
 function open(): Promise<IDBDatabase> {

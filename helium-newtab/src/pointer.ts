@@ -9,6 +9,12 @@ let x = tx, y = ty;
 let frame = 0;
 const targets = new Set<HTMLElement>();
 
+let lastMx = "", lastMy = "";
+
+function norm(px: number, py: number): [string, string] {
+    return [((px / (innerWidth || 1)) * 2 - 1).toFixed(4), ((py / (innerHeight || 1)) * 2 - 1).toFixed(4)];
+}
+
 function applyVars(el: HTMLElement, mx: string, my: string) {
     el.style.setProperty("--mx", mx);
     el.style.setProperty("--my", my);
@@ -17,8 +23,7 @@ function applyVars(el: HTMLElement, mx: string, my: string) {
 /** Subscribes an element to smoothed --mx/--my pointer parallax; returns its release. */
 export function trackPointer(el: HTMLElement) {
     targets.add(el);
-    const w = innerWidth || 1, h = innerHeight || 1;
-    applyVars(el, ((x / w) * 2 - 1).toFixed(4), ((y / h) * 2 - 1).toFixed(4));
+    applyVars(el, ...norm(x, y));
     return () => {
         targets.delete(el);
         if (!targets.size && frame) {
@@ -35,10 +40,12 @@ function step() {
     }
     x += (tx - x) * 0.08;
     y += (ty - y) * 0.08;
-    const w = innerWidth || 1, h = innerHeight || 1;
-    const mx = ((x / w) * 2 - 1).toFixed(4);
-    const my = ((y / h) * 2 - 1).toFixed(4);
-    for (const el of targets) applyVars(el, mx, my);
+    const [mx, my] = norm(x, y);
+    if (mx !== lastMx || my !== lastMy) {
+        lastMx = mx;
+        lastMy = my;
+        for (const el of targets) applyVars(el, mx, my);
+    }
     frame = Math.abs(tx - x) + Math.abs(ty - y) > 0.3 ? requestAnimationFrame(step) : 0;
 }
 

@@ -6,8 +6,11 @@
     import { menuPop, pop } from "./motion";
     import { ENGINES, engineOrigin, suggestEndpoint } from "./engines";
     import { grantOrigin } from "./permissions.svelte";
-    import type { Settings } from "./storage.svelte";
+    import { hostOf } from "./open";
+import { arrows } from "./settings/radios";
     import EngineIcon from "./EngineIcon.svelte";
+
+import type { Settings } from "./storage.svelte";
 
     let { settings = $bindable(), upward = false, onclose }: { settings: Settings; upward?: boolean; onclose: () => void } = $props();
 
@@ -17,7 +20,7 @@
     const options = $derived([
         { value: "browser", label: t("browser_default") },
         ...Object.entries(ENGINES).map(([value, e]) => ({ value, label: e.name })),
-        ...(customSite ? [{ value: "custom", label: new URL(customSite).hostname.replace(/^www\./, "") }] : []),
+        ...(customSite ? [{ value: "custom", label: hostOf(customSite) }] : []),
     ]);
 
     function pick(value: string) {
@@ -40,23 +43,20 @@
         return () => removeEventListener("pointerdown", away, true);
     });
 
-    function onkeydown(e: KeyboardEvent) {
+    const move = arrows(1, false, true);
+    function onkeydown(e: KeyboardEvent & { currentTarget: HTMLElement }) {
         if (e.key === "Escape" || e.key === "Tab") {
             e.preventDefault();
             e.stopPropagation();
             return onclose();
         }
-        const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-        if (!step) return;
-        e.preventDefault();
-        const list = buttons();
-        list[(list.indexOf(document.activeElement as HTMLButtonElement) + step + list.length) % list.length]?.focus();
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") move(e);
     }
 </script>
 
-<div bind:this={menu} class={["engines", upward && "upward"]} role="menu" tabindex="-1" aria-label={t("search_engine")} {onkeydown} transition:menuPop={{ y: upward ? 5 : -5 }}>
+<div bind:this={menu} class={["engines glass-surface", upward && "upward"]} role="menu" tabindex="-1" aria-label={t("search_engine")} {onkeydown} transition:menuPop={{ y: upward ? 5 : -5 }}>
     {#each options as { value, label } (value)}
-        <button type="button" role="menuitemradio" aria-checked={settings.engine === value} onclick={() => pick(value)}>
+        <button type="button" class="glass-menu-item" role="menuitemradio" aria-checked={settings.engine === value} onclick={() => pick(value)}>
             <span class="icon">
                 <EngineIcon engine={value} custom={settings.customEngine} name={label} />
             </span>
@@ -72,18 +72,13 @@
     .engines {
         position: absolute;
         top: calc(100% + 8px);
-        left: 0;
+        inset-inline-start: 0;
         z-index: 5;
         display: flex;
         flex-direction: column;
         width: 224px;
         padding: 6px;
         border-radius: 16px;
-        background: var(--surface-glass-bg);
-        backdrop-filter: var(--glass-filter);
-        outline: 1.5px solid var(--surface-edge);
-        outline-offset: -1.5px;
-        box-shadow: var(--surface-shadow-glass);
         transform-origin: 25px top;
     }
 
@@ -91,27 +86,17 @@
         transform-origin: 25px bottom !important;
     }
 
-    /* !important: Prism fills every button, here only the row under the cursor is */
+    :global(:dir(rtl)) .engines {
+        transform-origin: calc(100% - 25px) top;
+    }
+
+    :global(:dir(rtl)) .engines.upward {
+        transform-origin: calc(100% - 25px) bottom !important;
+    }
+
     button {
-        display: flex;
-        align-items: center;
         justify-content: flex-start;
         gap: 9px;
-        width: 100%;
-        min-height: 36px;
-        padding: 8px 10px !important;
-        border: none;
-        border-radius: 10px;
-        background: none !important;
-        backdrop-filter: none !important;
-        color: var(--secondary);
-        font: inherit;
-        font-size: 14px;
-        text-align: left;
-        cursor: pointer;
-        transition:
-            background-color calc(0.14s * var(--motion, 1)) var(--ease-out),
-            color calc(0.14s * var(--motion, 1)) var(--ease-out);
     }
 
     button[aria-checked="true"] {
@@ -123,10 +108,6 @@
         background: var(--helium-elevated-10) !important;
         color: var(--primary);
         outline: none;
-    }
-
-    button:active {
-        transform: none;
     }
 
     .icon,

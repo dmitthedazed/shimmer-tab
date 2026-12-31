@@ -2,7 +2,7 @@
     import { onMount } from "svelte";
     import { frameStyle, type Frame } from "./framing";
     import { wallpaper, loadWallpaper, lookAt } from "./wallpaper.svelte";
-    import { ms } from "./motion";
+    import { ms, reducedMotion } from "./motion";
 
     /** blur radius in px; veil: how much of the readability veil is drawn (0: off); play: GIFs and
      * videos move */
@@ -29,8 +29,7 @@
 
     // a GIF or a video plays unless the system asks for less motion; then its first frame stays.
     // A video also rests in Speed: decoding it is the most a wallpaper can cost.
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const moves = $derived(!!wallpaper.animUrl && !still && (play || !wallpaper.video));
+    const moves = $derived(!!wallpaper.animUrl && !reducedMotion() && (play || !wallpaper.video));
     const src = $derived(moves ? wallpaper.animUrl : wallpaper.url);
     // veil worked out at import for how much blur is on, so text always reads
     const look = $derived(lookAt(blur, veil));
@@ -44,7 +43,7 @@
         if (!s) return;
         const last = layers.at(-1);
         if (last?.src === s) last.frame = frame;
-        else layers.push({ key: key++, src: s, still: wallpaper.url!, video: moves && wallpaper.video, frame, shown: false });
+        else layers.push({ key: key++, src: s, still: wallpaper.thumb || wallpaper.url!, video: moves && wallpaper.video, frame, shown: false });
     });
 
     function loaded(k: number) {
@@ -80,7 +79,10 @@
         void (e.currentTarget as HTMLElement).offsetWidth;
         loaded(k);
     };
-    const drop = (k: number) => (layers = layers.filter((l) => l.key !== k));
+    const drop = (k: number) => {
+        layers = layers.filter((l) => l.key !== k);
+        if (!layers.length) thumb = "";
+    };
 </script>
 
 <div class={["image", blur > 0 && "blurred", layers.length > 1 && "switching"]} style:--blur="{blur}px" aria-hidden="true">
@@ -94,7 +96,7 @@
         <!-- decoded off the main thread; fades in over the gradient / previous picture once ready -->
         <div class={["layer", "bg-fade", quick && layer.key === 0 && "quick", layer.shown && "shown"]}>
             {#if layer.frame}
-                <!-- around a picture smaller than the window, and behind its blurred edges -->
+                <!-- around a picture smaller than the window, and behind its blurred edges (thumb avoids blurring 2560px) -->
                 <img src={layer.still} alt="" class="thumb around" decoding="async" />
             {/if}
             {#if layer.video}
@@ -135,6 +137,7 @@
 <style>
     /* while the picture decodes, under a transparent one, or when there is none yet */
     .image {
+        --ease-bg: cubic-bezier(0.215, 0.61, 0.355, 1);
         position: fixed;
         inset: 0;
         z-index: 0;
@@ -149,8 +152,8 @@
         opacity: 0;
         scale: 1.05;
         transition:
-            opacity calc(0.7s * var(--motion, 1)) cubic-bezier(0.215, 0.61, 0.355, 1),
-            scale calc(0.9s * var(--motion, 1)) cubic-bezier(0.215, 0.61, 0.355, 1);
+            opacity calc(0.7s * var(--motion, 1)) var(--ease-bg),
+            scale calc(0.9s * var(--motion, 1)) var(--ease-bg);
     }
 
     /* bleed past the edges so the blur never fades to transparent at the border */
@@ -225,8 +228,8 @@
     /* the veil follows the picture's own fade, so it doesn't jump ahead of it */
     .switching .scrim {
         transition:
-            opacity calc(0.7s * var(--motion, 1)) cubic-bezier(0.215, 0.61, 0.355, 1),
-            background-color calc(0.7s * var(--motion, 1)) cubic-bezier(0.215, 0.61, 0.355, 1);
+            opacity calc(0.7s * var(--motion, 1)) var(--ease-bg),
+            background-color calc(0.7s * var(--motion, 1)) var(--ease-bg);
     }
 
     .scrim.light {

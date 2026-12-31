@@ -39,17 +39,12 @@
     bind:this={input}
     class="s-file"
     type="file"
+    name="wallpaper-file"
     accept="image/*,video/*"
     aria-label={t("add")}
     multiple
     onchange={(e) => add(e.currentTarget.files)}
 />
 {#if note}
-    <p class="s-note add-error" role="alert" transition:pop={{ from: 0.96, duration: 150 }}>{note}</p>
+    <p class="s-note s-error" role="alert" transition:pop={{ from: 0.96, duration: 150 }}>{note}</p>
 {/if}
-
-<style>
-    .add-error {
-        color: var(--danger);
-    }
-</style>

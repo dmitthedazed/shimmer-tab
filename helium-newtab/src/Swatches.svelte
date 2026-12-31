@@ -72,6 +72,7 @@
     >
         <input
             type="color"
+            name="custom-color"
             aria-label={t("custom_color")}
             tabindex={custom ? 0 : -1}
             class:toward-left={towardLeft}

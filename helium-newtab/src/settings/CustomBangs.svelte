@@ -60,20 +60,20 @@
         <div class="more" transition:grow>
             <form onsubmit={add}>
                 <div class="pair">
-                    <Input small width="92px" bind:value={trigger} oninput={clearError} aria-label={t("bang_trigger")} placeholder="!aw" spellcheck="false" autocapitalize="off" bind:input={first} />
-                    <Input small width="100%" bind:value={service} aria-label={t("name")} placeholder={t("name")} />
+                    <Input small width="92px" name="bang-trigger" bind:value={trigger} oninput={clearError} aria-label={t("bang_trigger")} placeholder="!aw" spellcheck="false" autocapitalize="off" bind:input={first} />
+                    <Input small width="100%" name="bang-name" bind:value={service} aria-label={t("name")} placeholder={t("name")} />
                 </div>
                 <div class="pair">
-                    <Input small width="100%" bind:value={url} oninput={clearError} inputmode="url" aria-label={t("address")} placeholder="https://wiki.archlinux.org/?search=%s" spellcheck="false" autocapitalize="off" />
+                    <Input small width="100%" name="bang-url" bind:value={url} oninput={clearError} inputmode="url" aria-label={t("address")} placeholder="https://wiki.archlinux.org/?search=%s" spellcheck="false" autocapitalize="off" />
                     <Button type="submit" primary disabled={!trigger.trim() || !url.trim()}>{t("save")}</Button>
                 </div>
-                <p bind:this={errorEl} class:error={!!error} role={error ? "alert" : undefined}>{error || t("custom_bangs_desc")}</p>
+                <p bind:this={errorEl} class:s-error={!!error} role={error ? "alert" : undefined}>{error || t("custom_bangs_desc")}</p>
             </form>
         </div>
     {/if}
     {#each settings.customBangs as bang (bang.trigger)}
         <Row name="!{bang.trigger}" desc={bang.service}>
-            <Button transparent class="bang-remove" onclick={() => remove(bang.trigger)}>{t("remove")}</Button>
+            <Button transparent class="s-remove" onclick={() => remove(bang.trigger)}>{t("remove")}</Button>
         </Row>
     {/each}
 </div>
@@ -88,15 +88,6 @@
 
     p {
         padding: 0 4px;
-    }
-
-    p.error {
-        color: var(--danger);
-    }
-
-    :global(.bang-remove:hover) {
-        background: var(--danger-soft) !important;
-        color: var(--danger) !important;
     }
 
     .pair {

@@ -67,7 +67,6 @@ svg {
    anchors the edge and a wide one lifts. Night relies on crisp edges and specular rims. */
 :root:root {
     --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-    --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
 
     --shadow-near: rgb(0 0 0 / 0.3);
     --shadow-far: rgb(0 0 0 / 0.45);
@@ -78,7 +77,7 @@ svg {
     /* icons on tiles */
     --shadow-tile: 0 1px 2px var(--shadow-near), 0 4px 10px -4px var(--shadow-near);
     /* the settings, lists, dialogs, notices */
-    --shadow-window: 0 1px 3px var(--shadow-near), 0 16px 40px -12px var(--shadow-far);
+    --surface-shadow-glass: 0 1px 3px var(--shadow-near), 0 16px 40px -12px var(--shadow-far);
 
     --surface-edge: color-mix(in srgb, var(--primary) 12%, transparent);
     --surface-highlight: rgb(255 255 255 / 0.08);
@@ -125,6 +124,150 @@ svg {
         --danger: #c92a31;
         --danger-soft: rgb(229 72 77 / 0.1);
     }
+}
+
+/* Shared overlay, dialog, menu, and toast surfaces */
+.glass-surface {
+    background: var(--surface-glass-bg);
+    backdrop-filter: var(--glass-filter);
+    outline: 1.5px solid var(--surface-edge);
+    outline-offset: -1.5px;
+    box-shadow: var(--surface-shadow-glass);
+}
+
+.glass-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 36px;
+    padding: 8px 10px !important;
+    border: none;
+    border-radius: 10px;
+    background: none !important;
+    backdrop-filter: none !important;
+    color: var(--secondary);
+    font: inherit;
+    font-size: 14px;
+    text-align: start;
+    cursor: pointer;
+    transition:
+        background-color calc(0.14s * var(--motion, 1)) var(--ease-out),
+        color calc(0.14s * var(--motion, 1)) var(--ease-out);
+}
+
+.glass-menu-item:active {
+    transform: none;
+}
+
+.scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    background: var(--surface-scrim);
+}
+
+.dialog-surface {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    z-index: 11;
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-2);
+    width: min(calc(100vw - 32px), 420px);
+    padding: var(--gap-4);
+    border-radius: var(--card-border-radius);
+    background: var(--surface-dialog-bg);
+    backdrop-filter: var(--glass-filter);
+    outline: 1.5px solid var(--surface-edge);
+    outline-offset: -1.5px;
+    box-shadow: var(--surface-shadow-glass);
+    translate: -50% -50%;
+}
+
+.dialog-form {
+    display: contents;
+}
+
+.dialog-actions {
+    display: flex;
+    gap: var(--gap-1);
+    margin-top: var(--gap-2);
+}
+
+.dialog-spacer {
+    flex: 1;
+}
+
+.floating-notice {
+    position: fixed;
+    display: flex;
+    align-items: center;
+    gap: var(--gap-2);
+    padding: 8px 8px 8px 16px;
+    border-radius: 16px;
+    font-size: 14px;
+    color: var(--secondary);
+}
+
+.notice-link {
+    all: unset;
+    flex: none;
+    padding: 4px 6px;
+    margin: -4px -2px;
+    border-radius: 6px;
+    cursor: pointer;
+    color: var(--primary);
+    font-weight: 500;
+    text-decoration: underline;
+    text-decoration-color: var(--tertiary);
+    text-underline-offset: 3px;
+    white-space: nowrap;
+    transition:
+        text-decoration-color calc(0.16s * var(--motion, 1)) var(--ease-out),
+        background-color calc(0.16s * var(--motion, 1)) var(--ease-out);
+}
+
+.notice-link:hover {
+    text-decoration-color: currentColor;
+    background: var(--helium-elevated-7);
+}
+
+.notice-link:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
+.notice-close {
+    all: unset;
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    cursor: pointer;
+    color: var(--tertiary);
+    transition:
+        background-color calc(0.16s * var(--motion, 1)) var(--ease-out),
+        color calc(0.16s * var(--motion, 1)) var(--ease-out),
+        transform calc(0.16s * var(--motion, 1)) var(--ease-out);
+}
+
+.notice-close:active {
+    transform: scale(0.92);
+}
+
+.notice-close:hover,
+.notice-close:focus-visible {
+    color: var(--primary);
+    background: var(--helium-elevated-10);
+}
+
+.notice-close svg {
+    width: 14px;
+    height: 14px;
 }
 
 /* Browser surfaces: accent caret, crisp focus timing, unified Prism easing */
@@ -187,6 +330,14 @@ button,
 
 :root button.toggle-button:active:not(:disabled) .toggle.enabled .runner {
     translate: 16px 0;
+}
+
+:root:dir(rtl) button.toggle-button .toggle.enabled .runner {
+    translate: -20px 0;
+}
+
+:root:dir(rtl) button.toggle-button:active:not(:disabled) .toggle.enabled .runner {
+    translate: -16px 0;
 }
 
 @media (hover: hover) {
@@ -355,7 +506,9 @@ button,
     button,
     .button,
     .input-field,
-    .dropdown {
+    .dropdown,
+    .notice-link,
+    .notice-close {
         transition-duration: 0.01ms !important;
     }
 }

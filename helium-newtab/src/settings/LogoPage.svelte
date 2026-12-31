@@ -11,7 +11,7 @@
     let { settings = $bindable(), emphasize }: { settings: Settings; emphasize: () => void } = $props();
 
     const activeBrandId = $derived(
-        resolveBrowserId(settings.browserLogo, brandState.detected, brandState.hasCustomLogo),
+        resolveBrowserId(settings.browserLogo, brandState.detected, !!brandState.customLogo),
     );
     const texts = $derived([
         { value: "greeting", label: t("greeting") },
@@ -27,7 +27,8 @@
     <div class={["more", !settings.logoShown && "off"]} inert={!settings.logoShown}>
         <Row name={t("logo_text")}>
             <Dropdown
-                width="166px"
+                width="186px"
+                name="logo-text"
                 aria-label={t("logo_text")}
                 options={texts}
                 value={settings.logo}

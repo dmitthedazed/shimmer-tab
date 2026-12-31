@@ -77,6 +77,14 @@
         translate: 16px 0;
     }
 
+    :global(:dir(rtl)) .on .runner {
+        translate: -20px 0;
+    }
+
+    :global(:dir(rtl)) button:active .on .runner {
+        translate: -16px 0;
+    }
+
     @media (prefers-reduced-motion: reduce) {
         .track,
         .runner {

@@ -106,44 +106,15 @@
 
     // the first page lies to the left of all the others
     const side = (of: Page) => (of === "home" ? -1 : 1);
-
-    function swapIn(_node: Element, of: Page) {
+    const slide = (_node: Element, { of, duration, dx, out = false }: { of: Page; duration: number; dx: number; out?: boolean }) => {
         if (!morph || still()) return { duration: 0 };
         return {
-            duration: ms(220),
+            duration: ms(duration),
             easing: easeOut,
-            css: (e: number) => `opacity: ${e}; transform: translate3d(${(side(of) * 18 * (1 - e)).toFixed(2)}px, 0, 0);`,
-        };
-    }
-
-    function swapOut(_node: Element, of: Page) {
-        if (!morph || still()) return { duration: 0 };
-        return {
-            duration: ms(130),
-            easing: easeOut,
-            // out of the flow so the new page takes its place right away
             css: (e: number) =>
-                `position: absolute; inset: ${jump}px var(--gap-4) auto; opacity: ${e}; transform: translate3d(${(side(of) * 14 * (1 - e)).toFixed(2)}px, 0, 0);`,
+                `${out ? `position: absolute; inset: ${jump}px var(--gap-4) auto; ` : ""}opacity: ${e}; transform: translate3d(${(side(of) * dx * (1 - e)).toFixed(2)}px, 0, 0);`,
         };
-    }
-
-    function titleIn(_node: Element, of: Page) {
-        if (!morph || still()) return { duration: 0 };
-        return {
-            duration: ms(200),
-            easing: easeOut,
-            css: (e: number) => `opacity: ${e}; transform: translate3d(${(side(of) * 10 * (1 - e)).toFixed(2)}px, 0, 0);`,
-        };
-    }
-
-    function titleOut(_node: Element, of: Page) {
-        if (!morph || still()) return { duration: 0 };
-        return {
-            duration: ms(110),
-            easing: easeOut,
-            css: (e: number) => `opacity: ${e}; transform: translate3d(${(side(of) * -8 * (1 - e)).toFixed(2)}px, 0, 0);`,
-        };
-    }
+    };
 
     function closeWithFocus() {
         const gear = document.querySelector<HTMLElement>(".corner [aria-expanded]");
@@ -181,7 +152,7 @@
         {/if}
         <div class="title-slot">
             {#key page}
-                <h4 in:titleIn={page} out:titleOut={page}>{titles[page]}</h4>
+                <h4 in:slide={{ of: page, duration: 200, dx: 10 }} out:slide={{ of: page, duration: 110, dx: -8 }}>{titles[page]}</h4>
             {/key}
         </div>
         {#if toggles}
@@ -196,7 +167,7 @@
     <div bind:this={body} {@attach scrollFade} class="body" style:height={contentH ? `${contentH}px` : undefined} class:morph>
         <div class="content" bind:clientHeight={contentH}>
         {#key page}
-        <div class="pane" in:swapIn={page} out:swapOut={page}>
+        <div class="pane" in:slide={{ of: page, duration: 220, dx: 18 }} out:slide={{ of: page, duration: 130, dx: 14, out: true }}>
         {#if page === "home"}
             <HomePage bind:settings {themeSource} {weatherIssue} {emphasize} {go} />
         {:else if page === "pictures"}
@@ -225,7 +196,7 @@
 <style>
     .panel {
         position: fixed;
-        right: 16px;
+        inset-inline-end: 16px;
         bottom: 68px;
         z-index: 4;
         display: flex;
@@ -235,12 +206,16 @@
         overflow: hidden;
         border-radius: var(--card-border-radius);
         /* like Prism's tooltip: the corner pointing at the button is the sharp one */
-        border-bottom-right-radius: 6px;
+        border-end-end-radius: 6px;
         background: var(--background);
         outline: 1.5px solid var(--surface-edge);
         outline-offset: -1.5px;
         box-shadow: var(--surface-shadow-glass);
         transform-origin: bottom right;
+    }
+
+    :global(:dir(rtl)) .panel {
+        transform-origin: bottom left;
     }
 
     /* the glass goes on the panel itself; per-child backdrop filters escape rounded clips */
@@ -256,7 +231,7 @@
         gap: var(--gap-2);
         height: 60px;
         /* the switch lines up with the ones in the rows */
-        padding: 0 34px 0 var(--gap-4);
+        padding-inline: var(--gap-4) 34px;
     }
 
     .title-slot {
@@ -288,9 +263,13 @@
         width: 34px;
         height: 34px;
         min-height: 0;
-        margin-left: -6px;
+        margin-inline-start: -6px;
         padding: 0 !important;
         border-radius: 50%;
+    }
+
+    :global(:dir(rtl)) .back svg {
+        scale: -1 1;
     }
 
     /* the panel is 100vw - 32px wide up to 400px: below 365px the small segmented controls

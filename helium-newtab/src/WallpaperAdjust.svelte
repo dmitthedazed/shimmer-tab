@@ -15,6 +15,7 @@
 
     const clamp = (v: number, max = 1) => Math.min(max, Math.max(0, v));
     const frame = $derived(wallpaper.frame);
+    const pct = $derived(Math.round((frame?.zoom ?? 1) * 100));
 
     onMount(() => {
         layer.focus();
@@ -23,6 +24,9 @@
         img.onload = () => (wallpaper.frame ??= { x: 0.5, y: 0.5, zoom: 1, r: img.naturalWidth / img.naturalHeight });
         img.onerror = cancel;
         img.src = wallpaper.url ?? "";
+        return () => {
+            img.onload = img.onerror = null;
+        };
     });
 
     const change = (to: Partial<Frame>) => {
@@ -92,20 +96,21 @@
     onpointercancel={() => (dragging = false)}
 >
     <div class="thirds" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-    <div class="bar" transition:panelPop>
+    <div class="bar glass-surface" transition:panelPop>
         <div class="head">
             <span class="name">{t("adjust_picture")}</span>
             <span class="hint">{t("adjust_hint")}</span>
-            <span class="zoom-readout" aria-hidden="true">{Math.round((frame?.zoom ?? 1) * 100)}%</span>
+            <span class="zoom-readout" aria-hidden="true">{pct}%</span>
         </div>
         <input
             type="range"
+            name="wallpaper-zoom"
             min="0"
             max={MAX_ZOOM}
             step="0.01"
             value={frame?.zoom ?? 1}
             aria-label={t("size")}
-            aria-valuetext="{Math.round((frame?.zoom ?? 1) * 100)}%"
+            aria-valuetext="{pct}%"
             style:--fill="{((frame?.zoom ?? 1) / MAX_ZOOM) * 100}%"
             oninput={(e) => zoomTo(e.currentTarget.valueAsNumber)}
         />
@@ -168,11 +173,6 @@
         width: min(480px, calc(100vw - 32px));
         padding: 16px;
         border-radius: var(--card-border-radius);
-        background: var(--surface-glass-bg);
-        backdrop-filter: var(--glass-filter);
-        outline: 1.5px solid var(--surface-edge);
-        outline-offset: -1.5px;
-        box-shadow: var(--surface-shadow-glass);
         cursor: default;
         transform-origin: bottom center;
     }

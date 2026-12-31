@@ -9,3 +9,12 @@
 .s-file {
     display: none;
 }
+
+.s-error {
+    color: var(--danger);
+}
+
+.s-remove:hover {
+    background: var(--danger-soft) !important;
+    color: var(--danger) !important;
+}

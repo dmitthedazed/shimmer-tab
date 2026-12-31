@@ -2,7 +2,7 @@
     import { t } from "./i18n";
     import { onMount, tick } from "svelte";
     import { undo } from "./undo.svelte";
-    import { drop, menuPop, morphPage, ms, panelPop, pop, recede, reveal, scrollFade, setMotionSpeed, still } from "./motion";
+    import { drop, menuPop, morphPage, ms, panelPop, pop, recede, reducedMotion as isReducedMotion, reveal, scrollFade, setMotionSpeed, still } from "./motion";
     import { forceScheme, type Forced } from "./scheme.svelte";
     import { hasOrigin, perms } from "./permissions.svelte";
     import {
@@ -14,6 +14,7 @@
         IconX,
         IconBang,
     } from "@imput/helium-prism";
+    import { readLs, writeLs } from "./db";
     import { engineOrigin, ENGINES, searchUrl, suggestEndpoint, suggestions } from "./engines";
     import { hasBang, resolveBang, resolveBangAsync, setCustomBangs, suggestBangs } from "./bangs.svelte";
     import type { Answer } from "./calc";
@@ -63,17 +64,14 @@
 
     // decided before the first paint, and kept for an hour so new tabs don't reroll it
     const greeting = (() => {
-        let raw: string | null = null;
+        const raw = readLs("greeting");
         let saved = null;
         try {
-            raw = localStorage.getItem("greeting");
             saved = JSON.parse(raw ?? "null");
         } catch {}
         const g = holdGreeting(new Date(), saved);
         const next = JSON.stringify(g.held);
-        try {
-            if (next !== raw) localStorage.setItem("greeting", next);
-        } catch {}
+        if (next !== raw) writeLs("greeting", next);
         return g.text;
     })();
     let addingShortcuts = $state(false);
@@ -292,12 +290,11 @@
     });
 
     // the page UI rises in after the star entrance (see Stars.svelte)
-    const starsEntrance =
-        bg === "stars" && settings.intro && settings.effects !== "performance" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reducedMotion = isReducedMotion();
+    const starsEntrance = bg === "stars" && settings.intro && settings.effects !== "performance" && !reducedMotion;
     let entrance = $state(starsEntrance);
     let arrived = $state(!starsEntrance);
     // snow around New Year; not among the stars, and the weather wallpaper has its own
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const snowing = $derived(
         settings.snow && !settings.quiet && settings.effects !== "performance" && !reducedMotion && bg !== "stars" && bg !== "weather" && isNewYearSeason(now),
     );
@@ -853,7 +850,7 @@
     let top: Shortcut[] = $state(
         (() => {
             try {
-                return JSON.parse(localStorage.getItem("top-sites") ?? "[]");
+                return JSON.parse(readLs("top-sites") ?? "[]");
             } catch {
                 return [];
             }
@@ -898,10 +895,8 @@
         if (!settings.topSites || typeof chrome === "undefined" || !chrome.topSites) return;
         chrome.topSites.get((sites) => {
             top = sites.slice(0, 8).map(({ title, url }) => ({ title, url }));
-            try {
-                const json = JSON.stringify(top);
-                if (localStorage.getItem("top-sites") !== json) localStorage.setItem("top-sites", json);
-            } catch {}
+            const json = JSON.stringify(top);
+            if (readLs("top-sites") !== json) writeLs("top-sites", json);
         });
     });
 
@@ -1048,21 +1043,24 @@
             <span class="dot" aria-hidden="true" transition:pop={{ from: 0.6, duration: 180 }}>·</span>
         {/if}
         {#if barWeather}
-            {@const wi = describe(barWeather.code)}
             <span class="group" transition:pop={{ from: 0.92, duration: 180 }}>
-                {#await loadWeatherPopover()}
-                    <span class="weather-stub" aria-hidden="true">
-                        <span class="wi"><WeatherIcon kind={wi.kind} day={barWeather.day} /></span>
-                        <span>{barWeather.temp}°</span>
-                    </span>
-                {:then { default: WeatherPopover }}
-                    <WeatherPopover weather={barWeather} hour12={settings.hour12} />
-                {/await}
+                {@render weatherChip(barWeather)}
             </span>
         {/if}
     </header>
 {/if}
 
+{#snippet weatherChip(w: Weather, compact = false)}
+    {@const wi = describe(w.code)}
+    {#await loadWeatherPopover()}
+        <span class={["weather-stub", compact && "compact"]} aria-hidden="true">
+            <span class="wi"><WeatherIcon kind={wi.kind} day={w.day} /></span>
+            <span dir="ltr">{w.temp}°</span>
+        </span>
+    {:then { default: WeatherPopover }}
+        <WeatherPopover weather={w} hour12={settings.hour12} {compact} />
+    {/await}
+{/snippet}
 
 {#snippet Mark({ height, text = false }: { height: number; text?: boolean })}
     <BrowserLogo
@@ -1077,16 +1075,8 @@
 {#snippet dateLine()}
     <span class="date">{date}</span>
     {#if weather}
-        {@const wi = describe(weather.code)}
         <span aria-hidden="true">·</span>
-        {#await loadWeatherPopover()}
-            <span class="weather-stub compact" aria-hidden="true">
-                <span class="wi"><WeatherIcon kind={wi.kind} day={weather.day} /></span>
-                <span>{weather.temp}°</span>
-            </span>
-        {:then { default: WeatherPopover }}
-            <WeatherPopover {weather} hour12={settings.hour12} compact />
-        {/await}
+        {@render weatherChip(weather, true)}
     {/if}
 {/snippet}
 
@@ -1128,7 +1118,7 @@
     </div>
     {/if}
 
-    <form class={["search", searchTucked && "tucked", hasSearchText && "has-text"]} onsubmit={search} onfocusin={() => { forget(); searchFocused = true; }} onfocusout={() => { searchFocused = false; typed = null; }}>
+    <form class={["search", searchTucked && "tucked", hasSearchText && "has-text"]} onsubmit={search} onfocusin={() => { if (settings.places && hasPlacesApi()) void loadPlaces(); searchFocused = true; }} onfocusout={() => { searchFocused = false; typed = null; }}>
         <!-- like Helium's omnibox keyword mode (and exsesx/helium-new-tab):
              service icon and name, then a divider before the query -->
         <Input
@@ -1139,6 +1129,8 @@
                 typed = null;
                 engineOpen = false;
             }}
+            name="search"
+            dir="auto"
             width="100%"
             type="search"
             role="combobox"
@@ -1249,12 +1241,12 @@
         {/if}
 
         {#if bangSuggestions.length}
-            <ul id="bang-listbox" {@attach fitWindow} {@attach scrollFade} class="bang-list" role="listbox" aria-label={t("bangs")} transition:menuPop={{ y: settings.valign === "bottom" ? 5 : -5 }}>
+            <ul id="bang-listbox" {@attach fitWindow} {@attach scrollFade} class="bang-list glass-surface" role="listbox" aria-label={t("bangs")} transition:menuPop={{ y: settings.valign === "bottom" ? 5 : -5 }}>
                 {#each bangSuggestions as item, i (item.trigger + item.service)}
                     <li id="bang-opt-{i}" role="option" aria-selected={i === bangIndex}>
                         <button
                             type="button"
-                            class={["bang-item", i === bangIndex && "active"]}
+                            class={["glass-menu-item", i === bangIndex && "active"]}
                             onpointerenter={() => (bangIndex = i)}
                             onpointerdown={(e) => e.preventDefault()}
                             onclick={() => pickBang(item.trigger)}
@@ -1275,12 +1267,12 @@
         {/if}
 
         {#if rows.length}
-            <ul id="places-listbox" {@attach fitWindow} {@attach scrollFade} class="bang-list places" role="listbox" aria-label={t(places.length ? "places" : "suggestions")} transition:menuPop={{ y: settings.valign === "bottom" ? 5 : -5 }}>
+            <ul id="places-listbox" {@attach fitWindow} {@attach scrollFade} class="bang-list places glass-surface" role="listbox" aria-label={t(places.length ? "places" : "suggestions")} transition:menuPop={{ y: settings.valign === "bottom" ? 5 : -5 }}>
                 {#each rows as row, i (row.place ? `${row.place.kind} ${row.place.tabId ?? row.place.url}` : `search ${row.text}`)}
                     <li id="place-opt-{i}" role="option" aria-selected={i === sugIndex}>
                         <button
                             type="button"
-                            class={["bang-item", i === sugIndex && "active"]}
+                            class={["glass-menu-item", i === sugIndex && "active"]}
                             onpointermove={() => (sugIndex = i)}
                             onpointerdown={(e) => e.preventDefault()}
                             onclick={() => pickRow(row)}
@@ -1949,45 +1941,15 @@
         padding: 6px;
         list-style: none;
         border-radius: 16px;
-        background: var(--surface-glass-bg);
-        backdrop-filter: var(--glass-filter);
-        outline: 1.5px solid var(--surface-edge);
-        outline-offset: -1.5px;
-        box-shadow: var(--surface-shadow-glass);
         transform-origin: top center;
         overflow-y: auto;
         overscroll-behavior: contain;
         contain: layout style;
     }
 
-    .bang-item {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        width: 100%;
-        min-height: 36px;
-        padding: 8px 10px !important;
-        border: none;
-        border-radius: 10px;
-        background: none !important;
-        backdrop-filter: none !important;
-        color: var(--secondary);
-        font: inherit;
-        font-size: 14px;
-        text-align: left;
-        cursor: pointer;
-        transition:
-            background-color calc(0.14s * var(--motion, 1)) var(--ease-out),
-            color calc(0.14s * var(--motion, 1)) var(--ease-out);
-    }
-
-    .bang-item.active {
+    .bang-list .active {
         background: var(--helium-elevated-10) !important;
         color: var(--primary);
-    }
-
-    .bang-item:active {
-        transform: none;
     }
 
     .bang-icon {
@@ -2009,7 +1971,7 @@
         font-variant-numeric: tabular-nums;
     }
 
-    .bang-item.active .bang-trigger {
+    .bang-list .active .bang-trigger {
         color: var(--primary);
     }
 
@@ -2152,12 +2114,6 @@
     .search :global(input[type="search"]::-webkit-search-decoration),
     .search :global(input[type="search"]::-webkit-search-cancel-button) {
         -webkit-appearance: none;
-    }
-
-    @keyframes fade-in {
-        from {
-            opacity: 0;
-        }
     }
 
     .corner {

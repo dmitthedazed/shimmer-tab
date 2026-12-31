@@ -43,7 +43,8 @@
         gap: 12px;
         min-width: 0;
         min-height: 46px;
-        padding: 6px 12px 6px 14px !important;
+        padding-block: 6px;
+        padding-inline: 14px 12px !important;
         border-radius: 0;
         background: none !important;
         font-size: 15px;
@@ -112,12 +113,24 @@
         translate: 2px 0;
     }
 
+    :global(:dir(rtl)) .chevron {
+        scale: -1 1;
+    }
+
+    :global(:dir(rtl)) .open:hover .chevron {
+        translate: -2px 0;
+    }
+
     .switch {
         display: flex;
         align-items: center;
-        padding: 0 14px 0 13px;
+        padding-inline: 13px 14px;
         /* a hairline between the two targets, short of the row's edges */
         background: linear-gradient(var(--helium-elevated-15), var(--helium-elevated-15)) 0 50% / 1px 20px no-repeat;
+    }
+
+    :global(:dir(rtl)) .switch {
+        background-position: 100% 50%;
     }
 
     .switch:hover :global(.track:not(.on)) {

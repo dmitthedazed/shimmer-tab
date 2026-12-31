@@ -58,6 +58,8 @@
             <Row name={t("animation_speed")}>
                 <Dropdown
                     width="104px"
+                    name="animation-speed"
+                    dir="ltr"
                     aria-label={t("animation_speed")}
                     options={speeds}
                     value={String(settings.animSpeed)}
@@ -79,6 +81,6 @@
         display: flex;
         align-items: center;
         gap: 12px;
-        padding-right: 4px;
+        padding-inline-end: 4px;
     }
 </style>

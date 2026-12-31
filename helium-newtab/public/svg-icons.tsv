@@ -1,0 +1,669 @@
+ossium.in		ossium_logo
+plausible.io		plausible
+github.com	/Ivy-Interactive/Ivy-Framework	ivy-framework
+github.com	/features/copilot	copilot	copilot_dark
+github.com	/statelyai/xstate	xstate	xstate_dark
+github.com	/home-assistant/assets/tree/master/logo	home-assistant
+github.com	/UXCorpRangel	uxcorprangel-light	uxcorprangel-dark
+github.com	/motdotla/dotenv	dotenv
+github.com		github_light	github_dark
+zaia.app		zaia-endless
+langchain.com		langchain-logo
+granola.ai		granola-light	granola-dark
+nvidia.com		nvidia-icon-light	nvidia-icon-dark
+mail.proton.me		protonmail
+protonvpn.com		protonvpn
+edu.google.com	/workspace-for-education/products/classroom	google-classroom
+google.com	/antigravity	antigravity
+google.com	/drive	drive
+google.com		google
+google.com	/maps	googleMaps
+kimi.ai		kimi-icon
+zyft.com		zyft
+perspective.co		perspective-light	perspective-dark
+windsurf.com	/editor	windsurf-light	windsurf-dark
+mattermost.com		mattermost-light	mattermost-dark
+inngest.com		inngest-light	inngest-dark
+daisyui.com		daisyui
+paypal.com		paypal
+aws.amazon.com	/q	amazon-q
+aws.amazon.com		aws_light	aws_dark
+mulesoft.com		mulesoft
+docs.astral.sh	/uv	uv
+milanote.com		milanote-light	milanote-dark
+together.ai		togetherai_light	togetherai_dark
+suno.com		suno
+groq.com		groq
+cohere.com		cohere
+ollama.com		ollama_light	ollama_dark
+cisco.com		cisco_light	cisco_dark
+adobe.com	/products/animate	animate
+adobe.com	/products/dreamweaver.html	dw
+adobe.com		adobe
+adobe.com	/products/aftereffects	after-effects
+adobe.com	/products/illustrator	illustrator
+adobe.com	/products/indesign	indesign
+adobe.com	/products/photoshop-lightroom	lightroom
+adobe.com	/products/photoshop	photoshop
+adobe.com	/products/premiere	premiere
+adobe.com	/products/xd	adobe-xd
+adobe.com	/acrobat/mobile/acrobat-scan.html	acrobat-scan
+adobe.com	/sign	adobe-sign
+adobe.com	/products/aero	aero
+adobe.com	/products/audition	audition
+adobe.com	/products/bridge	bridge
+adobe.com	/products/captivate	captivate
+adobe.com	/learning/learningmanager.html	captivate-prime
+adobe.com	/products/capture	capture
+adobe.com	/products/character-animator	character-animator
+adobe.com	/products/coldfusion	coldfusion
+adobe.com	/products/adobe-connect	connect
+adobe.com	/solutions/ebook/digital-editions	digital-editions
+adobe.com	/acrobat/online/fill-pdf	fill-and-sign
+adobe.com	/creativecloud/services-fonts.html	fontfolio
+adobe.com	/products/framemaker	framemaker
+adobe.com	/products/fresco	fresco
+adobe.com	/flash/technology.html	http-dynamic-streaming.svg
+adobe.com	/products/incopy	incopy
+adobe.com	/products/photoshop-lightroom-classic	lightroom-classic
+adobe.com	/products/media-encoder	media-encoder
+adobe.com	/products/flashmediaserver	media-server
+adobe.com	/products/photoshop-camera	photoshop-camera
+adobe.com	/products/photoshop-elements	photoshop-elements
+adobe.com	/express/photoshop	photoshop-express
+adobe.com	/creativecloud/photography/portfolio	portfolio
+adobe.com	/products/premiere-elements	premiere-elements
+adobe.com	/products/premiere-rush	premiere-rush
+adobe.com	/products/presenter.html	presenter-video-express
+adobe.com	/products/robohelp	robohelp
+adobe.com	/products/substance3d/apps/designer.html	substance-3d-designer
+adobe.com	/products/substance3d/apps/painter.html	substance-3d-painter
+adobe.com	/products/substance3d/apps/sampler.html	substance-3d-sampler
+adobe.com	/products/substance3d/apps/stager.html	substance-3d-stager
+adobe.com	/products/technicalcommunicationsuite	technical-communication-suite
+adobe.com	/acrobat.html	pdf
+adobe.com	/acrobat/pdf-reader.html	acrobat-reader
+apollo.io		apollo-io
+blender.org		blender
+lua.org		lua
+mercadolibre.com		mercado-libre
+mercadopago.com	/developers	mercado-pago
+basewell.com		basewell
+ahooks.js.org		ahooks
+discord.com		discord
+aliexpress.com		aliexpress-icon
+preactjs.com		preact
+react.dev		react_light	react_dark
+svelte.dev		svelte
+vuejs.org		vue
+vuetifyjs.com		vuetify
+nuxt.com		nuxt
+ui.nuxt.com		nuxt-ui-wordmark-light	nuxt-ui-wordmark-dark
+content.nuxt.com		nuxt-content-wordmark-light	nuxt-content-wordmark-dark
+studio.nuxt.com		nuxt-studio-wordmark-light	nuxt-studio-wordmark-dark
+hub.nuxt.com		nuxthub
+docus.dev		docus-light	docus-dark
+code.visualstudio.com		vscode
+ton.org		ton
+locofy.ai		locofy
+runwayml.com		runway
+yarnpkg.com		yarn
+jwt.io		jwt
+strapi.io		strapi
+figma.com		figma
+spotify.com		spotify
+workos.com		workos	workos-light
+whop.com		whop	whop-light
+getpostman.com		postman
+discord.js.org		djs
+opensea.io		opensea
+algolia.com		algolia
+getbootstrap.com		bootstrap
+facebook.com		facebook-icon
+twitter.com		twitter
+esbuild.github.io		esbuild
+deno.com		deno	deno_dark
+gatsbyjs.org		gatsby
+npmjs.com		npm
+nuget.org		nuget
+brew.sh		homebrew
+sublimetext.com		sublimetext
+turborepo.com		turborepo-icon-light	turborepo-icon-dark
+tailwindcss.com		tailwindcss
+wakatime.com		wakatime-dark	wakatime-light
+styled-components.com		styledcomponents
+angular.dev		angular
+blitzjs.com		blitzjs
+lit.dev		lit
+atom.io		atom
+youtube.com		youtube
+astro.build		astro-icon-light	astro-icon-dark
+play.google.com		googleplay
+framer.com		framer	framer_dark
+netflix.com		netflix-icon
+mozilla.org	/en-US/firefox	firefox
+linkedin.com		linkedin
+web.telegram.org		telegram
+matrix.org		matrix-light	matrix-dark
+web.whatsapp.com		whatsapp-icon
+headlessui.dev		headlessui
+kotlinlang.org		kotlin
+storybook.js.org		storybook
+netlify.com		netlify
+solidjs.com		solidjs
+mongodb.com		mongodb-icon-light	mongodb-icon-dark
+moonjs.org		moon
+payloadcms.com		payload	payload_dark
+fly.io		fly
+learnthisacademy.com		learnthis
+visualstudio.microsoft.com		visual-studio
+chakra-ui.com		chakra-ui
+expressjs.com		expressjs	expressjs_dark
+fastify.io		fastify	fastify_dark
+developer.mozilla.org	/docs/Web/JavaScript	javascript
+jquery.com		jquery	jquery_dark
+rapidapi.com		rapidapi
+typescriptlang.org		typescript
+bun.sh		bun
+buildship.com		buildship
+twilio.com		twilio
+arc.dev		arc	arc_dark
+arc.tech		arc_fintech_light	arc_fintech_dark
+qwik.builder.io		qwik
+coinbase.com		coinbase
+authy.com		authy
+nestjs.com		nestjs
+railway.app		railway	railway_dark
+docusaurus.io		docusaurus
+twitch.tv		twitch
+godaddy.com		godaddy	godaddy_dark
+udemy.com		udemy	udemy_dark
+graphql.org		graphql
+grok.com		grok-light	grok-dark
+gitlab.com		gitlab
+prisma.io		prisma	prisma_dark
+go.dev		golang	golang_dark
+platzi.com		platzi
+coursera.org		coursera
+udacity.com		udacity
+kubernetes.io		kubernetes
+docker.com		docker
+azure.microsoft.com		azure
+microsoft.com	/microsoft-365/access	microsoft-access
+microsoft.com	/microsoft-365/microsoft-defender-for-individuals	microsoft-defender
+microsoft.com	/microsoft-365/microsoft-editor	microsoft-editor
+microsoft.com	/microsoft-365/excel	microsoft-excel
+microsoft.com	/microsoft-365/onedrive/online-cloud-storage	microsoft-onedrive
+microsoft.com	/microsoft-365/onenote/digital-note-taking-app	microsoft-onenote
+microsoft.com	/microsoft-365/powerpoint	microsoft-powerpoint
+microsoft.com	/microsoft-365/sharepoint/collaboration-software	microsoft-sharepoint
+microsoft.com	/microsoft-teams/group-chat-software	microsoft-teams
+microsoft.com	/microsoft-365/word	microsoft-word
+microsoft.com	/windows	windows
+microsoft.com		microsoft
+microsoft.com	/en-us/sql-server	sql-server
+microsoft.com	/en-us/edge	edge
+microsoft.com	/microsoft-365/outlook/email-and-calendar-software-application	microsoft-outlook
+clipchamp.com		microsoft-clipchamp
+copilot.microsoft.com		microsoft-copilot
+designer.microsoft.com		microsoft-designer
+heroku.com		heroku
+jetbrains.com		jetbrains
+jetbrains.com	/rider	rider
+jetbrains.com	/idea	intellijidea
+jetbrains.com	/space	jetbrains-space
+jetbrains.com	/webstorm	webstorm
+jetbrains.com	/pycharm	pycharm
+jetbrains.com	/fleet	fleet
+jetbrains.com	/ruby	rubymine
+jetbrains.com	/phpstorm	phpstorm
+planetscale.com		planetscale	planetscale_dark
+playwright.dev		playwright
+atlassian.com		atlassian
+discourse.org		discourse
+emberjs.com		ember
+expo.dev		expo
+flutter.dev		flutter
+auth0.com		auth0
+authjs.dev		authjs
+fresh.deno.dev		fresh
+git-scm.com		git
+hostgator.com		hostgator
+jasmine.github.io		jasmine
+java.com		java
+jestjs.io		jest
+krakenjs.com		krakenjs
+laravel.com		laravel
+mariadb.org		mariadb
+mui.com		materialui
+mysql.com		mysql-icon-light	mysql-icon-dark
+parceljs.org		parcel
+pm2.io		pm2
+postgresql.org		postgresql
+tanstack.com	/query/v4	reactquery
+tanstack.com		tanstack_light	tanstack_dark
+dev.to		devto-light	devto-dark
+redis.io		redis
+redwoodjs.com		redwoodjs
+ruby-lang.org		ruby
+scala-lang.org		scala
+sequelize.org		sequelize
+spinnaker.io		spinnaker
+sqlite.org		sqlite
+swagger.io		swagger
+swift.org		swift
+typeorm.io		typeorm
+unity.com		unity	unity_dark
+vim.org		vim
+pocketbase.io		pocket-base
+open-bootcamp.com		openbootcamp
+digitalocean.com		digitalocean
+disneyplus.com		disneyplus
+reactrouter.com	/en/main	reactrouter
+amp.dev		amp
+gdsc.community.dev		gdsc
+brave.com		brave
+eclipse.org		eclipse
+threejs.org		threejs-light	threejs-dark
+es.wikipedia.org	/wiki/HTML5	html5
+es.wikipedia.org	/wiki/CSS	css
+midu.dev		midudev
+apple.com		apple	apple_dark
+apple.com	/app-store	appstore
+apple.com	/safari	safari
+python.org		python
+soliditylang.org		solidity
+nextjs.org	/docs/app/api-reference/turbopack	turbopack-icon-light	turbopack-icon-dark
+nextjs.org		nextjs_icon_dark
+builder.io		builder
+babeljs.io		babel
+surrealdb.com		surrealdb
+stimulus.hotwired.dev		stimulus
+windicss.org		windicss
+joinmastodon.org		mastodon
+upstash.com		upstash
+storyblok.com		storyblok
+workers.cloudflare.com		cloudflare-workers
+cloudflare.com		cloudflare
+bing.com		bing
+cloudinary.com		cloudinary
+dart.dev		dart
+hcaptcha.com		hcaptcha
+appwrite.io		appwrite
+loom.com		loom
+hulu.com		hulu	hulu-dark
+stackblitz.com		stackblitz
+binance.com		binance
+messenger.com		messenger
+nhost.io		nhost
+medusajs.com		medusa
+wordpress.org		wordpress
+elementor.com		elementor
+kick.com		kick-light	kick-dark
+primevideo.com		prime-video
+chrome.com		chrome
+rxjs.dev		rxjs
+electronjs.org		electron
+redux.js.org		redux
+trustwallet.com		trust
+php.net		php	php_dark
+gohugo.io		hugo
+sass-lang.com		sass
+arc.net		arc_browser
+pinia.vuejs.org		pinia
+neon.com		neon
+infojobs.net		infojobs-logo
+linear.app		linear
+torproject.org		tor
+codesandbox.io		codesandbox-square
+skype.com		skype
+tauri.app		tauri
+webkit.org		webkit
+duckduckgo.com		duckduckgo
+obsidian.md		obsidian
+zod.dev		zod
+valibot.dev		valibot
+openai.com		openai	openai_dark
+openai.com	/codex	codex_light	codex_dark
+threads.net		threads	threads_dark
+instagram.com		instagram-icon
+vueuse.org		vueuse
+hono.dev		hono
+million.dev		million
+panda-css.com		pandacss
+pulumi.com		pulumi
+fastapi.tiangolo.com		fastapi
+codium.ai		codium
+crossplane.io		crossplane
+volta.net		volta-dark	volta-light
+typesense.org		typesense
+bitcoin.org		btc
+ethereum.org		eth
+solana.com		sol
+dogecoin.com		doge
+xrpl.org		xrp
+bnbchain.org		bnb
+chain.link		link
+polygon.technology		matic
+algorand.org		algorand
+tether.to		tether
+x.com		x	x_dark
+canva.com		canva
+vk.com		vk
+hoppscotch.com		hoppscotch
+opera.com		opera
+salesforce.com		salesforce
+unrealengine.com		unreal_engine	unreal_engine_dark
+godotengine.org		godot_engine
+datadoghq.com		datadog
+tron.network		tron
+randevum.co		randevum
+chromium.org		chromium
+vivaldi.com		vivaldi
+beacon.com		Beacon-Logo
+affinity.serif.com	/en-us/designer	affinity_designer
+affinity.serif.com	/en-us/photo	affinity_photo
+affinity.serif.com	/en-us/publisher	affinity_publisher
+roblox.com		roblox_light	roblox
+stately.ai		stately	stately_dark
+hashnode.com		hashnode
+rowy.io		rowy
+cal.com		cal	cal_dark
+calendly.com		calendly
+patreon.com		patreon	patreon_dark
+peerlist.io		peerlist
+producthunt.com		producthunt
+remotion.dev		remotion
+warp.dev		warp
+sst.dev		sst
+documenso.com		documenso	documenso_dark
+gnu.org	/software/bash	bash	bash_dark
+gnu.org	/software/emacs	emacs
+en.wikipedia.org	/wiki/C_(programming_language)	c
+en.wikipedia.org	/wiki/C%2B%2B	c-plusplus
+en.wikipedia.org	/wiki/COBOL	cobol
+fortran-lang.org		fortran
+haskell.org		haskell
+mathworks.com	/products/matlab.html	matlab
+r-project.org		r	r_dark
+rust-lang.org		rust	rust_dark
+ziglang.org		zig
+instatus.com		instatus	instatus_dark
+front.com		front
+getmonero.org		monero
+axiom.co		axiom-light	axiom-dark
+djangoproject.com		django
+zeabur.com		zeabur-light	zeabur-dark
+metamask.io		metamask
+ui.shadcn.com		shadcn-ui	shadcn-ui_dark
+put.io		putio
+pinterest.com		pinterest
+reflex.dev		reflex-dark	reflex-light
+linux.org		linux
+axure.com		axure
+penpot.app		penpot	penpot_dark
+sketch.com		sketch_light	sketch
+gimp.org		gimp
+ubuntu.com		ubuntu
+cypress.io		cypress
+reddit.com		reddit
+monkeytype.com		monkeytype
+shopify.com		shopify
+webflow.com		webflow
+sky.com		sky
+airbnb.com		airbnb
+uber.com		uber_light	uber_dark
+gmail.com		gmail
+slack.com		slack
+snapchat.com		snapchat
+ebay.com		ebay
+ibm.com		ibm
+trustpilot.com		trustpilot
+raycast.com		raycast
+flowlauncher.com		FlowLauncher
+hackthebox.com		hack-the-box
+procure.biz		procure
+julialang.org		julia
+swc.rs		swc
+playstation.com		playstation
+xbox.com		xbox
+about.sourcegraph.com		cody
+perplexity.ai		perplexity
+spring.io		spring
+directus.io		directus
+pnpm.io		pnpm	pnpm_dark
+svgl.app		svgl
+idx.dev		google-idx
+remix.run		remix_light	remix_dark
+store.steampowered.com		steam
+epicgames.com		epicgames-icon-light	epicgames-icon-dark
+tabby.sh		tabby
+1password.com		1password-light	1password-dark
+flask.palletsprojects.com		flask-light	flask-dark
+alacritty.org		alacritty
+qt.io		qt
+bitwarden.com		bitwarden
+voicemod.net		voicemod_light	voicemod_dark
+neovim.io		neovim
+pitch.com		pitch
+biomejs.dev		biomejs
+gradio.app		gradio
+about.meta.com	/es	meta
+stability.ai		stability-ai
+ai.google	/discover/palm2	google-palm
+android.com		android-icon
+sentry.io		sentry
+grafana.com		grafana
+notion.so		notion
+litecoin.org		litecoin
+elysiajs.com		elysiajs
+tensorflow.org		tensorflow-icon-light	tensorflow-icon-dark
+midday.ai		midday
+dotnet.microsoft.com	/languages/csharp	csharp
+dotnet.microsoft.com		dotnet
+replicate.com		replicate_light	replicate_dark
+markdownguide.org		markdown-light	markdown-dark
+radix-ui.com		radix-ui_light	radix-ui_dark
+web.dev		webdev
+swr.vercel.app		swr-light	swr-dark
+refine.dev		refine_dark	refine_light
+music.youtube.com		youtube_music
+tidal.com		tidal_light	tidal_dark
+obsproject.com		obs
+stackoverflow.com		stackoverflow
+tiktok.com		tiktok-icon-light	tiktok-icon-dark
+ngrok.com		ngrok-light	ngrok-dark
+lemonsqueezy.com		lemonsqueezy
+asana.com		asana-logo
+upleveled.io		upleveled
+zoom.us		zoom
+tina.io		tina
+mistral.ai		mistral-ai_logo
+huggingface.co		hugging_face
+nodejs.org		nodejs
+raindrop.io		raindrop
+to-do.office.com		microsoft-todo
+manifest.build		manifest
+supabase.com		supabase
+gleam.run		gleam
+flowbite.com		flowbite
+hume.ai		hume-ai
+resend.com		resend-icon-black	resend-icon-white
+layers.to		layers_light	layers_dark
+exome.dev		exome
+poper.ai		poper
+dub.co		dub	dub_dark_logo
+turso.tech		turso-light	turso-dark
+rela.dev		relagit-icon-light	relagit-icon-dark
+create.t3.gg		t3-dark	t3-light
+music.apple.com		apple-music-icon
+behance.net		behance
+business.adobe.com	/products/adobe-experience-platform	experience-platform
+fonts.adobe.com		fonts
+stock.adobe.com		stock
+ygeeker.com		ygeeker
+postcss.org		postcss
+w3.org	/TR/SVG	svg
+todoist.com		todoist
+apidog.com		apidog
+chartjs.org		chartjs
+json-schema.org		json-schema
+vercel.com	/eve	eve-light	eve-dark
+vercel.com		vercel	vercel_dark
+v0.dev		v0_light	v0_dark
+bento.me	/home	bento
+firebase.google.com		firebase
+prettier.io		prettier-icon-light	prettier-icon-dark
+leapwallet.io		leap-wallet
+nx.dev		nx_light	nx_dark
+colab.research.google.com		Google_Colaboratory
+raspberrypi.com		raspberry_pi
+manz.dev		manzdev
+mediawiki.org		mediawiki
+carrd.co		carrd
+claude.ai		claude-ai-icon
+unocss.dev		unocss
+trpc.io		trpc
+blueskyweb.xyz		bluesky
+orm.drizzle.team		drizzle-orm_light	drizzle-orm_dark
+daily.dev		daily-dev-ligth	daily-dev-dark
+pola.rs		polars-logo
+zed.dev		zed-logo	zed-logo_dark
+polar.sh		polar-sh_light	polar-sh_dark
+bolt.new		bolt-new	bolt-new_dark
+json.org		json
+nuqs.47ng.com		nuqs	nuqs_dark
+soundcloud.com		soundcloud-logo	soundcloud-logo_dark
+mermaid.js.org		mermaid-logo-light	mermaid-logo-dark
+uxanarangel.com		uxanarangel-light	uxanarangel-dark
+posthog.com		posthog
+learn.microsoft.com	/en-us/windows/powertoys	powertoys
+learn.microsoft.com	/en-us/powershell	powershell
+lottielab.com		lottielab
+typegpu.com		typegpu-light	typegpu-dark
+dotenvx.com		dotenvx
+motion.dev		motion	motion_dark
+keycloak.org		keycloak
+deepseek.com		deepseek
+shiki.style		shiki
+dropbox.com		dropbox
+openwebui.com		openwebui
+base-ui.com		base-ui	base-ui-dark
+modelcontextprotocol.io		model-context-protocol-light	model-context-protocol-dark
+socket.io		socketio-icon-light	socketio-icon-dark
+ant.design		ant-design-dark-theme
+vscodium.com		vscodium
+zen-browser.app		zen-browser-light	zen-browser-dark
+gemini.google.com		gemini
+chat.qwenlm.ai		qwen_light	qwen_dark
+inflection.ai		inflectionai_light	inflectionai_dark
+d3js.org		D3
+anthropic.com		anthropic_black	anthropic_white
+replit.com		replit
+magicui.design		magicui
+webcomponents.org		webcomponents
+designali.in		designali
+curseforge.com		curseforge	curseforge-dark
+ghostty.org		ghostty
+better-auth.com		better-auth_light	better-auth_dark
+buymeacoffee.com		bmc
+firebase.studio		firebase-studio
+dingocoin.com		dingocoin
+heroui.com		heroui_black	heroui_light
+convex.dev		convex
+clerk.com		clerk-icon-light	clerk-icon-dark
+terraform.io		terraform
+rspack.rs		rspack
+rsbuild.rs		rsbuild
+react-wheel-picker.chanhdai.com		react-wheel-picker_light	react-wheel-picker_dark
+cpanel.net		cP_orange
+lovable.dev		lovable
+getmocha.com		mocha-light	mocha-dark
+openrouter.ai		openrouter_light	openrouter_dark
+openhunts.com		openhunts
+kokonutui.com		kokonutui-light	kokonutui-dark
+cloud.google.com		google-cloud
+zulip.com		zulip
+effect.website		effect_light	effect_dark
+ark-ui.com		ark-ui
+mantine.dev		mantine
+eslint.org		eslint-icon-light	eslint-icon-dark
+kafka.apache.org		apache-kafka-light	apache-kafka-dark
+plainsignal.com		plainsignal
+heptabase.com		heptabase
+unjs.io		unjs
+powersync.com		powersync
+n8n.io		n8n
+kibo-ui.com		kibo-ui-light	kibo-ui-dark
+ahrefs.com		ahrefs
+khronos.org	/webgl	webgl	webgl_dark
+intelloai.com		intello-dark	intello-light
+kilocode.ai		kilocode-light	kilocode-dark
+cursor.com		cursor_light	cursor_dark
+lottiefiles.com		lottiefiles
+mintlify.com		mintlify
+qdrant.tech		qdrant-icon-light	qdrant-icon-dark
+travelperk.com		travelperk-light	travelperk-dark
+sanity.io		sanity-light	sanity-dark
+nginx.org		nginx
+soldera.org		soldera-icon-light	soldera-icon
+dribbble.com		dribbble
+paper.design		paper
+dodopayments.com		dodo-payments
+formance.com		formance-light	formance-dark
+bklit.com		bklit-light	bklit-dark
+intlayer.org		intlayer-light	intlayer-dark
+goil.app		goil	goil-dark
+vitejs.dev		vite
+vitest.dev		vitest
+oxc.rs		oxc
+rolldown.rs		rolldown
+voidzero.dev		voidzero
+tembo.io		tembo	tembo-dark
+firecrawl.dev		firecrawl	firecrawl-dark
+abacatepay.com		abacatepay
+calendar.google.com		google-calendar
+meet.google.com		google-meet
+sheets.google.com		google-sheets
+slides.google.com		google-slides
+chat.google.com		google-chat
+analytics.google.com		google-analytics
+hotmart.com		hotmart
+office.com		microsoft-office
+midjourney.com		midjourney	midjourney-dark
+manus.ai		manus	manus-dark
+glideapps.com		glide_light	glide_dark
+vlt.sh		vlt-light	vlt-dark
+opencode.ai		opencode	opencode-dark
+openclaw.ai		openclaw
+draculatheme.com		dracula-dark	dracula
+render.com		render_black	render_white
+xata.io		xata
+stripe.com		stripe
+interfere.com		interfere_black	interfere_white
+orshot.com		orshot
+conductor.build		conductor_light	conductor_dark
+leedlime.com		leedlime
+cerebras.ai		cerebras-dark	cerebras
+runframe.io		runframe
+nano.org		nano	nano-white
+photopea.com		photopea
+trello.com		trello
+clickup.com		clickup
+postqued.com		postqued-light	postqued-dark
+grida.co		grida-light	grida-dark
+depot.dev		depot-light	depot-dark
+mastra.ai		mastra-icon-light	mastra-icon-dark
+retain.so		retain-light	retain-dark
+typesafe.ai		typesafe-ai-light	typesafe-ai-dark
+mail.google.com		gmail
+chatgpt.com		openai	openai_dark
+chat.openai.com		openai	openai_dark
+drive.google.com		drive
+maps.google.com		googleMaps
+outlook.live.com		microsoft-outlook
+outlook.office.com		microsoft-outlook
+whatsapp.com		whatsapp-icon
+telegram.org		telegram
+t.me		telegram
+youtu.be		youtube

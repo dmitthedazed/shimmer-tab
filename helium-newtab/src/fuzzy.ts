@@ -4,28 +4,9 @@ export const normalize = (text: string) => text.trim().toLowerCase().replace(/\s
 const isWordChar = (c: number) => (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c > 127;
 
 /**
- * Scores how well query `q` matches text `t`. Both must be lowercase.
- * Returns 0 for no match, ~1 for a prefix match. Every whitespace-separated
- * query token must match.
- */
-export function score(q: string, t: string): number {
-  if (!q.includes(' ')) return tokenScore(q, t);
-  let sum = 0;
-  let n = 0;
-  for (const tok of q.split(' ')) {
-    if (!tok) continue;
-    const s = tokenScore(tok, t);
-    if (!s) return 0;
-    sum += s;
-    n++;
-  }
-  return n ? sum / n : 0;
-}
-
-/**
- * Like `score` for text in two parts (a title and a URL, both lowercase), where each word
- * may match either part: `acme billing` finds the page titled "Billing" at acme.com. The URL
- * counts a little less, as a lone URL match does.
+ * Scores how well query `q` matches text in two parts (a title and a URL, both lowercase),
+ * where each whitespace-separated word may match either part: `acme billing` finds the page
+ * titled "Billing" at acme.com. The URL counts a little less, as a lone URL match does.
  */
 export function scoreEither(q: string, title: string, url: string): number {
   if (!q.includes(' ')) return Math.max(tokenScore(q, title), tokenScore(q, url) * 0.95);

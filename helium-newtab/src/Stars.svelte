@@ -6,7 +6,7 @@
 <script lang="ts">
     import { onMount } from "svelte";
     import { trackPointer } from "./pointer";
-    import { ms } from "./motion";
+    import { ms, reducedMotion } from "./motion";
 
     // Starfield after ErrorZeros' Helium New Tab.
     // starSize compensates for previews that are scaled down.
@@ -14,8 +14,7 @@
     type Props = { preview?: boolean; starSize?: number; intro?: boolean; replay?: boolean; onintro?: () => void; still?: boolean };
     let { preview = false, starSize = 1, intro = false, replay = false, onintro, still = false }: Props = $props();
 
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const playing = (replay || (intro && !introPlayed)) && !preview && !reduce;
+    const playing = (replay || (intro && !introPlayed)) && !preview && !reducedMotion();
     if (playing) introPlayed = true;
 
     let warp: HTMLCanvasElement | undefined = $state();
@@ -100,9 +99,15 @@
         document.addEventListener("visibilitychange", onVis);
         frame = requestAnimationFrame(draw);
         const done = setTimeout(finishIntro, WARP * 0.65);
+        // release the warp canvas backing store once warp-out has faded it away
+        const free = setTimeout(() => {
+            canvas.width = 0;
+            canvas.height = 0;
+        }, ms(750));
         return () => {
             cancelAnimationFrame(frame);
             clearTimeout(done);
+            clearTimeout(free);
             document.removeEventListener("visibilitychange", onVis);
         };
     });
@@ -111,7 +116,7 @@
 <div bind:this={farEl} class={["stars", preview && "preview", still && "still", playing && "arrive"]} style:--star-size={starSize} aria-hidden="true"></div>
 {#if !preview}
     <!-- a sparse, brighter layer "closer" to you: moves more with the cursor (parallax) -->
-    <div bind:this={nearEl} class={["near", still && "still", playing && "arrive-near"]} aria-hidden="true"></div>
+    <div bind:this={nearEl} class={["near", still && "still", playing && "arrive"]} aria-hidden="true"></div>
 {/if}
 {#if playing}
     <canvas bind:this={warp} class="warp" aria-hidden="true"></canvas>
@@ -200,23 +205,8 @@
             radial-gradient(3px 3px at 230px 470px, var(--star), transparent),
             radial-gradient(2px 2px at 520px 40px, var(--star), transparent);
         background-size: 600px 560px;
-        animation: drift-near calc(34s * var(--motion, 1)) steps(1020) infinite;
-    }
-
-    @keyframes drift-near {
-        to {
-            transform: translateX(-600px);
-        }
-    }
-
-    .arrive-near {
-        animation: arrive calc(0.7s * var(--motion, 1)) cubic-bezier(0.16, 1, 0.3, 1) calc(0.3s * var(--motion, 1)) both;
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-        .near::before {
-            animation: none;
-        }
+        --dx: -600px;
+        animation: drift calc(34s * var(--motion, 1)) steps(1020) infinite;
     }
 
     /* the field settles in from the depth once the warp brakes */
@@ -286,12 +276,13 @@
 
     @keyframes drift {
         to {
-            transform: translateX(-350px);
+            transform: translateX(var(--dx, -350px));
         }
     }
 
     @media (prefers-reduced-motion: reduce) {
-        .stars::before {
+        .stars::before,
+        .near::before {
             animation: none;
         }
     }

@@ -1,5 +1,6 @@
 <script lang="ts" generics="T extends string">
     import { untrack } from "svelte";
+    import { arrows } from "./settings/radios";
 
     type Props = {
         options: { value: T; label: string }[];
@@ -37,17 +38,7 @@
     }
 
     // a radio group is one tab stop; the arrows move the choice, like native radios
-    function onkeydown(e: KeyboardEvent) {
-        const keys: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
-        const n = options.length;
-        const at = Math.max(0, options.findIndex((o) => o.value === value));
-        const next =
-            e.key === "Home" ? 0 : e.key === "End" ? n - 1 : e.key in keys ? (at + keys[e.key] + n) % n : -1;
-        if (next < 0) return;
-        e.preventDefault();
-        pick(options[next]);
-        root?.querySelectorAll<HTMLButtonElement>("button")[next]?.focus();
-    }
+    const onkeydown = arrows(1, true, true);
 </script>
 
 <div

@@ -1,5 +1,4 @@
 import {
-    buildFaviconDataUrl,
     detectBrowserAsync,
     detectBrowserSync,
     isSafeDataImage,
@@ -7,7 +6,7 @@ import {
     type BrowserId,
     type LogoStyle,
 } from "./brands";
-import { run } from "../db";
+import { readLs, run, writeLs } from "../db";
 import { t } from "../i18n";
 import { loadCached, type Settings } from "../storage.svelte";
 
@@ -23,16 +22,6 @@ const MAX_SVG_RAW_BYTES = 64 * 1024;
 const MAX_LOGO_PX = 512;
 const MAX_FAVICON_PX = 128;
 
-const ALLOWED_MIMES = new Set([
-    "image/png",
-    "image/jpeg",
-    "image/webp",
-    "image/svg+xml",
-    "image/x-icon",
-    "image/vnd.microsoft.icon",
-    "image/gif",
-]);
-
 const EXT_MIME: Record<string, string> = {
     ".png": "image/png",
     ".jpg": "image/jpeg",
@@ -42,23 +31,10 @@ const EXT_MIME: Record<string, string> = {
     ".ico": "image/x-icon",
     ".gif": "image/gif",
 };
+const ALLOWED_MIMES = new Set([...Object.values(EXT_MIME), "image/vnd.microsoft.icon"]);
+export const BRAND_ACCEPT = [...ALLOWED_MIMES, ".ico"].join(",");
 
 export type BrandImageKind = "logo" | "favicon";
-
-function readLs(key: string): string | null {
-    try {
-        return localStorage.getItem(key);
-    } catch {
-        return null;
-    }
-}
-
-function writeLs(key: string, value: string | null) {
-    try {
-        if (value === null) localStorage.removeItem(key);
-        else localStorage.setItem(key, value);
-    } catch {}
-}
 
 function saveMirror(kind: BrandImageKind, dataUrl: string | null) {
     const { mirrorKey, mirrorLimit } = KIND_CFG[kind];
@@ -78,27 +54,18 @@ export const brandState = $state<{
     style: LogoStyle;
     customLogo: string | null;
     customFavicon: string | null;
-    hasCustomLogo: boolean;
-    hasCustomFavicon: boolean;
     detected: BrowserId;
 }>({
     id: resolveBrowserId(cachedSettings.browserLogo, initialDetected, !!initialLogo),
     style: cachedSettings.logoStyle,
     customLogo: initialLogo,
     customFavicon: initialFavicon,
-    hasCustomLogo: !!initialLogo,
-    hasCustomFavicon: !!initialFavicon,
     detected: initialDetected,
 });
 
 function setImageState(kind: BrandImageKind, dataUrl: string | null) {
-    if (kind === "logo") {
-        brandState.customLogo = dataUrl;
-        brandState.hasCustomLogo = !!dataUrl;
-    } else {
-        brandState.customFavicon = dataUrl;
-        brandState.hasCustomFavicon = !!dataUrl;
-    }
+    if (kind === "logo") brandState.customLogo = dataUrl;
+    else brandState.customFavicon = dataUrl;
 }
 
 function setFaviconLink(href: string | null) {
@@ -121,6 +88,14 @@ function setFaviconLink(href: string | null) {
 }
 
 let lastFaviconHref: string | null | undefined = undefined;
+let faviconRun = 0;
+
+function commitFavicon(href: string | null) {
+    if (href === lastFaviconHref) return;
+    lastFaviconHref = href;
+    setFaviconLink(href);
+    writeLs(MIRROR_FAVICON_HREF, href && href.length <= KIND_CFG.favicon.mirrorLimit ? href : null);
+}
 
 /** Synchronously applies the mirrored favicon href before Svelte mounts. */
 export function applyCachedFavicon() {
@@ -132,27 +107,26 @@ export function applyCachedFavicon() {
 
 /** Keeps brandState's active id/style aligned with settings, detected browser, and custom image availability. */
 export function syncBrandState(settings: Pick<Settings, "browserLogo" | "logoStyle">) {
-    const nextId = resolveBrowserId(settings.browserLogo, brandState.detected, brandState.hasCustomLogo);
+    const nextId = resolveBrowserId(settings.browserLogo, brandState.detected, !!brandState.customLogo);
     if (brandState.id !== nextId) brandState.id = nextId;
     if (brandState.style !== settings.logoStyle) brandState.style = settings.logoStyle;
 }
 
 /** Updates the page `<link rel="icon">` and mirrors compact data URLs for frame-0 painting. */
 export function applyFavicon(settings: Pick<Settings, "browserLogo" | "logoStyle" | "faviconMode">) {
-    const activeId = resolveBrowserId(settings.browserLogo, brandState.detected, brandState.hasCustomLogo);
-    let href: string | null = null;
+    const activeId = resolveBrowserId(settings.browserLogo, brandState.detected, !!brandState.customLogo);
+    const runId = ++faviconRun;
     if (settings.faviconMode === "custom" && brandState.customFavicon) {
-        href = brandState.customFavicon;
+        commitFavicon(brandState.customFavicon);
     } else if (activeId === "custom" && brandState.customLogo) {
-        href = brandState.customLogo;
+        commitFavicon(brandState.customLogo);
+    } else if (activeId === "helium" && settings.logoStyle === "mono") {
+        commitFavicon(null);
     } else if (activeId !== "custom") {
-        href = buildFaviconDataUrl(activeId, settings.logoStyle);
+        void import("./brandIcons").then(({ buildFaviconDataUrl }) => {
+            if (runId === faviconRun) commitFavicon(buildFaviconDataUrl(activeId, settings.logoStyle));
+        });
     }
-    if (href === lastFaviconHref) return;
-    lastFaviconHref = href;
-    setFaviconLink(href);
-    if (href && href.length <= KIND_CFG.favicon.mirrorLimit) writeLs(MIRROR_FAVICON_HREF, href);
-    else writeLs(MIRROR_FAVICON_HREF, null);
 }
 
 let initialized = false;
@@ -188,15 +162,6 @@ export async function initBrand() {
         .catch(() => {});
 
     await Promise.all([loadIdb, refineDetect]);
-}
-
-function bytesToBase64(bytes: Uint8Array): string {
-    let bin = "";
-    const chunk = 0x8000;
-    for (let i = 0; i < bytes.length; i += chunk) {
-        bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
-    }
-    return btoa(bin);
 }
 
 function readAsDataUrl(file: File): Promise<string> {
@@ -269,10 +234,9 @@ export async function setCustomImage(kind: BrandImageKind, file: File): Promise<
     let dataUrl: string | null = null;
 
     if (mime === "image/svg+xml" && file.size <= MAX_SVG_RAW_BYTES) {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        const text = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+        const text = await file.text();
         if (!/<svg[\s>]/i.test(text)) return t("not_an_image");
-        const candidate = `data:image/svg+xml;base64,${bytesToBase64(bytes)}`;
+        const candidate = (await readAsDataUrl(file)).replace(/^data:[^;,]+/, "data:image/svg+xml");
         try {
             await loadImage(candidate);
             dataUrl = candidate;

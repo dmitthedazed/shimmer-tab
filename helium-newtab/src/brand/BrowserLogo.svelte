@@ -1,8 +1,12 @@
 <script lang="ts">
     import { HeliumLogo } from "@imput/helium-prism";
-    import ChromeLogo from "../ChromeLogo.svelte";
-    import { COLOR_SVG_ASPECT, COLOR_SVG_STRINGS, MONO_ICONS } from "./brandIcons";
+    import type * as BrandIcons from "./brandIcons";
     import { encodeSvgDataUrl, getBrowserMeta, type BrowserId, type LogoStyle } from "./brands";
+
+    let loadedIcons: typeof BrandIcons | null = null;
+    let iconsPromise: Promise<typeof BrandIcons> | undefined;
+    let loadedChrome: typeof import("../ChromeLogo.svelte").default | null = null;
+    let chromePromise: Promise<typeof import("../ChromeLogo.svelte").default> | undefined;
 
     let {
         id,
@@ -22,13 +26,32 @@
         tintColor?: string | null;
     } = $props();
 
+    let icons = $state.raw<typeof BrandIcons | null>(loadedIcons);
+    let ChromeLogo = $state.raw<typeof import("../ChromeLogo.svelte").default | null>(loadedChrome);
+
     const cssHeight = $derived(`${height}px`);
     const meta = $derived(id === "custom" ? null : getBrowserMeta(id));
-    const useMono = $derived(tint || style === "mono" || !meta?.hasColor);
-    const monoIcon = $derived(id === "custom" ? null : MONO_ICONS[id]);
-    const colorRaw = $derived(id !== "custom" && !useMono && id !== "chrome" ? COLOR_SVG_STRINGS[id] : undefined);
+    const useMono = $derived(tint || style === "mono");
+    const needsIcons = $derived(id !== "custom" && !(id === "helium" && useMono) && !(id === "chrome" && !useMono));
+    const needsChrome = $derived(id === "chrome" && !useMono);
+
+    $effect(() => {
+        if (!needsIcons || icons) return;
+        (iconsPromise ??= import("./brandIcons").then((m) => (loadedIcons = m))).then((m) => (icons = m));
+    });
+    $effect(() => {
+        if (!needsChrome || ChromeLogo) return;
+        (chromePromise ??= import("../ChromeLogo.svelte").then((m) => (loadedChrome = m.default))).then(
+            (c) => (ChromeLogo = c),
+        );
+    });
+
+    const monoIcon = $derived(id !== "custom" && icons ? icons.MONO_ICONS[id] : null);
+    const colorRaw = $derived(
+        id !== "custom" && !useMono && id !== "chrome" && icons ? icons.COLOR_SVG_STRINGS[id] : undefined,
+    );
     const colorSrc = $derived(colorRaw ? encodeSvgDataUrl(colorRaw) : null);
-    const colorAspect = $derived((id !== "custom" && COLOR_SVG_ASPECT[id]) || 1);
+    const colorAspect = $derived((id !== "custom" && icons?.COLOR_SVG_ASPECT[id]) || 1);
 </script>
 
 {#if id === "custom" && customSrc}
@@ -48,7 +71,9 @@
         <HeliumLogo height={cssHeight} {text} />
     </span>
 {:else if id === "chrome" && !useMono}
-    <ChromeLogo height={cssHeight} {text} />
+    {#if ChromeLogo}
+        <ChromeLogo height={cssHeight} {text} />
+    {/if}
 {:else if meta}
     <span
         class="browser-logo"
@@ -83,19 +108,16 @@
         gap: 0.28em;
     }
 
-    .mark {
-        display: block;
-        width: auto;
-        height: 100%;
-        max-width: 100%;
-        object-fit: contain;
-    }
-
+    .mark,
     .custom {
         display: block;
         width: auto;
         max-width: 100%;
         object-fit: contain;
+    }
+
+    .mark {
+        height: 100%;
     }
 
     .label {

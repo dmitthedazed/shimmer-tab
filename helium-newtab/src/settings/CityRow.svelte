@@ -28,6 +28,7 @@
         width="166px"
         bind:value={settings.city}
         bind:input
+        name="city"
         aria-label={t("city")}
         placeholder={t("berlin")}
         spellcheck="false"

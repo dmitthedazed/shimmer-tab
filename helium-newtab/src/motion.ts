@@ -5,11 +5,13 @@ import { flip as svelteFlip } from "svelte/animate";
 import { fade as svelteFade, slide as svelteSlide } from "svelte/transition";
 
 const reduced = typeof window !== "undefined" ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+/** True when the OS asks for reduced motion. */
+export const reducedMotion = () => !!reduced?.matches;
 
 /** Speed mode (Settings → Layout and effects, data-fx set by App.svelte): no motion at all. */
 export const speed = () => typeof document !== "undefined" && document.documentElement.dataset.fx === "performance";
 /** no movement: Speed mode or the system's reduced motion */
-export const still = () => speed() || !!reduced?.matches;
+export const still = () => speed() || reducedMotion();
 
 const NONE = { duration: 0 };
 
@@ -41,18 +43,17 @@ function scale<P extends Timing>(params: P | undefined, fallback: Timing["durati
 }
 
 // Unified smooth exponential-out easing (matches --ease-out in lock.css)
+const sampleBezier = (p1: number, p2: number, s: number) =>
+    3 * (1 - s) * (1 - s) * s * p1 + 3 * (1 - s) * s * s * p2 + s * s * s;
 const bezier = (x1: number, y1: number, x2: number, y2: number) => (t: number) => {
     if (t <= 0 || t >= 1) return t;
     let lo = 0, hi = 1, u = t;
-    const sample = (p1: number, p2: number, s: number) =>
-        3 * (1 - s) * (1 - s) * s * p1 + 3 * (1 - s) * s * s * p2 + s * s * s;
     for (let i = 0; i < 8; i++) {
         u = (lo + hi) / 2;
-        const x = sample(x1, x2, u);
-        if (x < t) lo = u;
+        if (sampleBezier(x1, x2, u) < t) lo = u;
         else hi = u;
     }
-    return sample(y1, y2, u);
+    return sampleBezier(y1, y2, u);
 };
 export const easeOut = bezier(0.22, 1, 0.36, 1);
 
@@ -149,10 +150,21 @@ export function scrollFade(node: HTMLElement) {
     const schedule = () => {
         if (!raf) raf = requestAnimationFrame(update);
     };
+    let observedChild: Element | null = null;
+    const watchChild = () => {
+        const next = node.firstElementChild;
+        if (next === observedChild) return;
+        if (observedChild) ro.unobserve(observedChild);
+        observedChild = next;
+        if (next) ro.observe(next);
+    };
     const ro = new ResizeObserver(schedule);
-    const mo = new MutationObserver(schedule);
+    const mo = new MutationObserver(() => {
+        watchChild();
+        schedule();
+    });
     ro.observe(node);
-    if (node.firstElementChild) ro.observe(node.firstElementChild);
+    watchChild();
     mo.observe(node, { childList: true, subtree: true });
     node.addEventListener("scroll", schedule, { passive: true });
     update();
@@ -213,9 +225,98 @@ function fbm(w: number, h: number, seed: number) {
     return out;
 }
 
+/** Shared 1× DPR viewport canvas loop with phase-locked fps stepping and hidden-tab pause. */
+export function canvasLoop(
+    canvas: HTMLCanvasElement,
+    getFps: () => number,
+    onDraw: (w: number, h: number, clockSec: number, resized: boolean) => void,
+) {
+    let w = 0, h = 0, raf = 0, last = 0, drawn = -1, clock = 0;
+    const paint = (resized: boolean) => onDraw(w, h, clock, resized);
+    const tick = (now: number) => {
+        if (document.hidden) {
+            raf = 0;
+            return;
+        }
+        raf = requestAnimationFrame(tick);
+        const step = Math.floor((now * Math.max(1, getFps())) / 1000);
+        if (step === drawn) return;
+        drawn = step;
+        const dt = last ? Math.min(200, now - last) / 1000 : 0;
+        last = now;
+        clock += dt / k;
+        paint(false);
+    };
+    const run = () => {
+        cancelAnimationFrame(raf);
+        raf = 0;
+        last = 0;
+        if (!document.hidden) raf = requestAnimationFrame(tick);
+    };
+    const resize = () => {
+        canvas.width = w = Math.max(1, innerWidth);
+        canvas.height = h = Math.max(1, innerHeight);
+        paint(true);
+    };
+    resize();
+    run();
+    addEventListener("resize", resize, { passive: true });
+    document.addEventListener("visibilitychange", run);
+    return {
+        redraw: () => paint(false),
+        stop() {
+            cancelAnimationFrame(raf);
+            removeEventListener("resize", resize);
+            document.removeEventListener("visibilitychange", run);
+        },
+    };
+}
+
+function maskTransition(
+    el: HTMLElement,
+    cw: number,
+    ch: number,
+    duration: number,
+    easing: ((t: number) => number) | undefined,
+    render: (t: number, data: Uint8ClampedArray) => void,
+) {
+    const canvas = document.createElement("canvas");
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext("2d")!;
+    const image = ctx.createImageData(cw, ch);
+    const data = image.data;
+    let lastT = -1;
+
+    const frame = (t: number) => {
+        if (t !== 0 && t !== 1 && Math.abs(t - lastT) < 0.016) return;
+        lastT = t;
+        render(t, data);
+        ctx.putImageData(image, 0, 0);
+        el.style.maskImage = `url(${canvas.toDataURL()})`;
+    };
+
+    el.style.zIndex = "1";
+    el.style.maskSize = "100% 100%";
+    el.style.maskRepeat = "no-repeat";
+    frame(0);
+    return {
+        duration: ms(duration),
+        ...(easing && { easing }),
+        tick: (t: number) => {
+            frame(t);
+            if (t === 1) {
+                el.style.maskImage = "";
+                el.style.maskSize = "";
+                el.style.maskRepeat = "";
+                el.style.zIndex = "";
+            }
+        },
+    };
+}
+
 export function reveal(node: Element, { duration = 1100 } = {}) {
     if (still()) return NONE;
-    const el = node as HTMLElement;
     const { innerWidth: w, innerHeight: h } = window;
     const { x, y } = origin ?? { x: w / 2, y: h / 2 };
     const size = MW * MH;
@@ -230,48 +331,16 @@ export function reveal(node: Element, { duration = 1100 } = {}) {
             start[j * MW + i] = 0.55 * noise[j * MW + i] + 0.45 * d;
         }
     }
-    const canvas = document.createElement("canvas");
-    canvas.width = MW;
-    canvas.height = MH;
-    const ctx = canvas.getContext("2d")!;
-    const image = ctx.createImageData(MW, MH);
-    const data = image.data;
     const soft = 0.12;
     const invSoft = 1 / soft;
-    let lastT = -1;
-
-    const frame = (t: number) => {
-        if (t !== 0 && t !== 1 && Math.abs(t - lastT) < 0.008) return;
-        lastT = t;
+    return maskTransition(node as HTMLElement, MW, MH, duration, easeInOut, (t, data) => {
         // threshold sweeps past the whole field (start values span roughly 0..1)
         const edge = -soft + t * (1 + 2 * soft);
         for (let k = 0; k < size; k++) {
-            let a = (edge - start[k]) * invSoft;
-            if (a < 0) a = 0;
-            else if (a > 1) a = 1;
+            const a = Math.min(1, Math.max(0, (edge - start[k]) * invSoft));
             data[k * 4 + 3] = (255 * a * a * (3 - 2 * a)) | 0;
         }
-        ctx.putImageData(image, 0, 0);
-        el.style.maskImage = `url(${canvas.toDataURL()})`;
-    };
-
-    el.style.zIndex = "1";
-    el.style.maskSize = "100% 100%";
-    el.style.maskRepeat = "no-repeat";
-    frame(0);
-    return {
-        duration: ms(duration),
-        easing: easeInOut,
-        tick: (t: number) => {
-            frame(t);
-            if (t === 1) {
-                el.style.maskImage = "";
-                el.style.maskSize = "";
-                el.style.maskRepeat = "";
-                el.style.zIndex = "";
-            }
-        },
-    };
+    });
 }
 
 const FROZEN = [
@@ -325,18 +394,10 @@ const STRIPE_TARGET = 110;
 
 export function drop(node: Element, { duration = 1000 } = {}) {
     if (still()) return NONE;
-    const el = node as HTMLElement;
-    const w = window.innerWidth;
-    const count = Math.max(1, Math.round(w / STRIPE_TARGET));
+    const count = Math.max(1, Math.round(window.innerWidth / STRIPE_TARGET));
     const PX = 4; // compact mask (4px/stripe × 48px high ≈ 5× fewer pixels than 8×120)
     const MH2 = 48;
     const cw = count * PX;
-    const canvas = document.createElement("canvas");
-    canvas.width = cw;
-    canvas.height = MH2;
-    const ctx = canvas.getContext("2d")!;
-    const image = ctx.createImageData(cw, MH2);
-    const data = image.data;
     const center = (count - 1) / 2;
     const maxDelay = Math.ceil(center) || 1;
     const fall = 0.55; // share of the duration one stripe takes to reach the bottom
@@ -344,42 +405,15 @@ export function drop(node: Element, { duration = 1000 } = {}) {
     const invSoft = 1 / soft;
     const ease = (t: number) => 1 - Math.pow(1 - t, 3);
     const delays = Array.from({ length: count }, (_, s) => (Math.abs(s - center) / maxDelay) * (1 - fall));
-    let lastT = -1;
-
-    const frame = (t: number) => {
-        if (t !== 0 && t !== 1 && Math.abs(t - lastT) < 0.008) return;
-        lastT = t;
+    return maskTransition(node as HTMLElement, cw, MH2, duration, undefined, (t, data) => {
         for (let s = 0; s < count; s++) {
-            const p = ease(Math.min(1, Math.max(0, (t - delays[s]) / fall)));
-            const front = p * (1 + soft); // edge position, overshoots so it fully closes
+            const front = ease(Math.min(1, Math.max(0, (t - delays[s]) / fall))) * (1 + soft);
             const x0 = s * PX;
             for (let y = 0; y < MH2; y++) {
-                let a = (front - y / MH2) * invSoft;
-                if (a < 0) a = 0;
-                else if (a > 1) a = 1;
-                const v = (255 * a) | 0;
+                const v = (255 * Math.min(1, Math.max(0, (front - y / MH2) * invSoft))) | 0;
                 let row = (y * cw + x0) * 4 + 3;
                 for (let k = 0; k < PX; k++, row += 4) data[row] = v;
             }
         }
-        ctx.putImageData(image, 0, 0);
-        el.style.maskImage = `url(${canvas.toDataURL()})`;
-    };
-
-    el.style.zIndex = "1";
-    el.style.maskSize = "100% 100%";
-    el.style.maskRepeat = "no-repeat";
-    frame(0);
-    return {
-        duration: ms(duration),
-        tick: (t: number) => {
-            frame(t);
-            if (t === 1) {
-                el.style.maskImage = "";
-                el.style.maskSize = "";
-                el.style.maskRepeat = "";
-                el.style.zIndex = "";
-            }
-        },
-    };
+    });
 }

@@ -1,5 +1,3 @@
-import { COLOR_SVG_STRINGS, MONO_ICONS } from "./brandIcons";
-
 export type BrowserId =
     | "helium"
     | "brave"
@@ -16,16 +14,15 @@ export type BrowserMeta = {
     id: BrowserId;
     name: string;
     shortName: string;
-    hasColor: boolean;
 };
 
 export const BROWSER_LIST: readonly BrowserMeta[] = [
-    { id: "helium", name: "Helium", shortName: "Helium", hasColor: true },
-    { id: "brave", name: "Brave", shortName: "Brave", hasColor: true },
-    { id: "brave-origin", name: "Brave Origin", shortName: "Brave Origin", hasColor: true },
-    { id: "chrome", name: "Google Chrome", shortName: "Chrome", hasColor: true },
-    { id: "chromium", name: "Chromium", shortName: "Chromium", hasColor: true },
-    { id: "edge", name: "Microsoft Edge", shortName: "Edge", hasColor: true },
+    { id: "helium", name: "Helium", shortName: "Helium" },
+    { id: "brave", name: "Brave", shortName: "Brave" },
+    { id: "brave-origin", name: "Brave Origin", shortName: "Brave Origin" },
+    { id: "chrome", name: "Google Chrome", shortName: "Chrome" },
+    { id: "chromium", name: "Chromium", shortName: "Chromium" },
+    { id: "edge", name: "Microsoft Edge", shortName: "Edge" },
 ] as const;
 
 export const BROWSER_IDS: readonly BrowserId[] = BROWSER_LIST.map((b) => b.id);
@@ -103,23 +100,4 @@ export const isSafeDataImage = (s: unknown): s is string => {
 
 export function encodeSvgDataUrl(svg: string): string {
     return `data:image/svg+xml,${encodeURIComponent(svg).replace(/['()]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}`;
-}
-
-/**
- * Builds an SVG data URL for <link rel="icon">.
- * Returns null for Helium monochrome so ./favicon.svg is reused directly.
- */
-export function buildFaviconDataUrl(id: BrowserId, style: LogoStyle): string | null {
-    if (id === "helium" && style === "mono") return null;
-    if (style === "color" && getBrowserMeta(id).hasColor) {
-        const colorSvg = COLOR_SVG_STRINGS[id];
-        if (colorSvg) return encodeSvgDataUrl(colorSvg);
-    }
-    const icon = MONO_ICONS[id];
-    const svg =
-        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${icon.viewBox}">` +
-        `<style>path{fill:#0d1c64}@media (prefers-color-scheme:dark){path{fill:#e3e6f2}}</style>` +
-        `<path d="${icon.d}"/>` +
-        `</svg>`;
-    return encodeSvgDataUrl(svg);
 }

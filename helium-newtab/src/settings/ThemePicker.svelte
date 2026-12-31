@@ -149,10 +149,9 @@
         color: var(--primary);
     }
 
-    .theme.active {
-        box-shadow:
-            0 0 0 1.5px var(--background),
-            0 0 0 3px var(--helium-elevated);
+    .theme.active,
+    .theme.active:hover {
+        box-shadow: 0 0 0 1.5px var(--background), 0 0 0 3px var(--helium-elevated);
     }
 
     .theme:focus-visible {

@@ -15,7 +15,7 @@
     const row = $derived(Math.max(0, heights.indexOf(settings.valign)));
 </script>
 
-<div class="pad" role="radiogroup" tabindex="-1" aria-label={t("position")} onkeydown={arrows(3, true)}>
+<div class="pad" dir="ltr" role="radiogroup" tabindex="-1" aria-label={t("position")} onkeydown={arrows(3, true)}>
     <span
         class="thumb"
         style:transform="translate3d({col * 36}px, {row * 22}px, 0)"

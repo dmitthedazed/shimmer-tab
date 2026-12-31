@@ -2,7 +2,6 @@
     // The first page: how the tab looks, then what is on it, each with a page of its own.
     import { IconSearch } from "@imput/helium-prism";
     import { t } from "../i18n";
-    import { grow } from "../motion";
     import type { Settings } from "../storage.svelte";
     import type { WeatherProblem } from "../weather";
     import BackgroundPicker from "./BackgroundPicker.svelte";

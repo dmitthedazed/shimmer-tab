@@ -11,8 +11,9 @@ window.addEventListener(
     { passive: false },
 );
 
+const ZOOM_KEYS = new Set(["=", "+", "-", "_", "0"]);
 window.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && ["=", "+", "-", "_", "0"].includes(e.key)) e.preventDefault();
+    if ((e.ctrlKey || e.metaKey) && ZOOM_KEYS.has(e.key)) e.preventDefault();
 });
 
 for (const type of ["gesturestart", "gesturechange"]) {

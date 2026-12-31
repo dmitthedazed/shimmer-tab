@@ -18,7 +18,7 @@ const MAX = 2560;
 // least veil over the picture, that veil (the scrim) but no more than CEIL so the picture
 // stays present, and for the rest a halo right behind the text (lock.css, data-picture).
 // Text on a picture is neutral, white or near black (lock.css, data-over), so these hold 4.5:1.
-export const BLURS = [0, 8, 20, 40];
+const BLURS = [0, 8, 20, 40];
 const DARK_MAX = 0.04; // relative luminance the backdrop may reach under light text
 const LIGHT_MIN = 0.52; // and may not drop below under dark text
 const BLACK = [0, 0, 0]; // the veil has no color of its own, so the picture keeps its colors
@@ -42,20 +42,23 @@ const luma = (r: number, g: number, b: number) =>
 /** the least veil that brings every one of these pixels to the target: one bright cell is enough to fail */
 function need(px: Uint8ClampedArray, light: boolean): number {
     const veil = light ? WHITE : BLACK;
-    const fits = (a: number) => {
-        for (let o = 0; o < px.length; o += 4) {
-            const l = luma(px[o] + (veil[0] - px[o]) * a, px[o + 1] + (veil[1] - px[o + 1]) * a, px[o + 2] + (veil[2] - px[o + 2]) * a);
-            if (light ? l < LIGHT_MIN : l > DARK_MAX) return false;
-        }
-        return true;
+    const ok = (r: number, g: number, b: number, a: number) => {
+        const l = luma(r + (veil[0] - r) * a, g + (veil[1] - g) * a, b + (veil[2] - b) * a);
+        return light ? l >= LIGHT_MIN : l <= DARK_MAX;
     };
-    if (fits(0)) return 0;
-    let lo = 0;
-    let hi = 1;
-    for (let i = 0; i < 8; i++) {
-        const mid = (lo + hi) / 2;
-        if (fits(mid)) hi = mid;
-        else lo = mid;
+    // single pass: only tighten `hi` (8-step binary search) when a pixel violates the current value
+    let hi = 0;
+    for (let o = 0; o < px.length; o += 4) {
+        const r = px[o], g = px[o + 1], b = px[o + 2];
+        if (ok(r, g, b, hi)) continue;
+        let lo = hi, next = 1;
+        for (let i = 0; i < 8; i++) {
+            const mid = (lo + next) / 2;
+            if (ok(r, g, b, mid)) next = mid;
+            else lo = mid;
+        }
+        hi = next;
+        if (hi >= 1) return 1;
     }
     return hi;
 }
@@ -69,8 +72,7 @@ function cells(ctx: OffscreenCanvasRenderingContext2D, frame: ImageBitmap, blur:
     ctx.filter = "none";
     ctx.fillStyle = BASE;
     ctx.fillRect(0, 0, w, h);
-    ctx.filter = b ? `blur(${b}px)` : "none";
-    if (at) ctx.filter = `blur(${(40 * w) / innerWidth}px)`;
+    ctx.filter = at ? `blur(${(40 * w) / innerWidth}px)` : b ? `blur(${b}px)` : "none";
     ctx.drawImage(frame, (w - frame.width * s) / 2, (h - frame.height * s) / 2, frame.width * s, frame.height * s);
     if (at) {
         ctx.filter = b ? `blur(${b}px)` : "none";
@@ -84,10 +86,13 @@ function cells(ctx: OffscreenCanvasRenderingContext2D, frame: ImageBitmap, blur:
 function judge(frames: ImageBitmap[], at?: Frame): Look {
     const needs = [BLURS.map(() => 0), BLURS.map(() => 0)];
     let bright = 0; // share of cells dark text reads on better
+    const canvas = new OffscreenCanvas(1, 1);
     BLURS.forEach((blur, i) => {
         const w = Math.round(Math.min(960, innerWidth / cellPx(blur)));
         const h = Math.round(Math.min(960, Math.max(16, (w * innerHeight) / innerWidth)));
-        const ctx = new OffscreenCanvas(w, h).getContext("2d", { willReadFrequently: true })!;
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
         ctx.imageSmoothingQuality = "high";
         for (const frame of frames) {
             const px = cells(ctx, frame, blur, at);
@@ -383,17 +388,22 @@ export async function loadWallpaper() {
         const entry = index.cur ? await get(index.cur) : undefined;
         show(entry ?? null);
         // pictures from before the previews get theirs once, for the next tabs
+        let dirty = false;
         for (const id of index.ids) {
             // and how text reads on them with the veil off
-            const judged = !index.looks[id] || index.looks[id].bare;
-            if (index.thumbs?.[id] !== undefined && judged) continue;
+            const hasBare = !!index.looks[id]?.bare;
+            if (index.thumbs?.[id] !== undefined && hasBare) continue;
             const still = id === index.cur ? entry?.still : (await get(id))?.still;
             if (!still) continue;
             (index.thumbs ??= {})[id] ??= await thumbOf(still);
-            if (!judged) index.looks[id] = { ...index.looks[id], bare: (await lookOf(still, index.frames?.[id])).bare };
-            writeIndex();
+            if (!hasBare) {
+                const fresh = await lookOf(still, index.frames?.[id]);
+                index.looks[id] = index.looks[id] ? { ...index.looks[id], bare: fresh.bare } : fresh;
+            }
+            dirty = true;
             if (id === index.cur) wallpaper.look = index.looks[id] ?? null;
         }
+        if (dirty) writeIndex();
     } catch {
         if (!wallpaper.loaded) show(null);
     }
@@ -408,29 +418,32 @@ const MAX_VIDEO = 100 * 1024 * 1024;
  * WebP; a GIF or a video is kept as it is, with its first frame as the still. Returns an
  * error message, or null.
  */
+async function readFrames(source: Blob, still?: Blob): Promise<ImageBitmap[]> {
+    if (isVideo(source)) return videoFrames(source);
+    if (source.type === "image/gif") return typeof ImageDecoder === "undefined" ? [] : gifFrames(source).catch(() => []);
+    return [await createImageBitmap(still ?? source)];
+}
+
 export async function addWallpaper(file: File): Promise<string | null> {
     const gif = file.type === "image/gif";
     const video = isVideo(file);
     if (video && file.size > MAX_VIDEO) return t("video_too_big");
     if (gif && file.size > MAX_GIF) return t("gif_too_big");
+    let frames: ImageBitmap[] = [];
+    let bitmap: ImageBitmap | null = null;
     try {
-        const clip = video ? await videoFrames(file) : [];
-        const bitmap = clip[0] ?? (await createImageBitmap(file));
+        frames = video ? await videoFrames(file) : [];
+        bitmap = frames[0] ?? (await createImageBitmap(file));
         const scale = Math.min(1, MAX / Math.max(bitmap.width, bitmap.height));
         const canvas = new OffscreenCanvas(Math.round(bitmap.width * scale), Math.round(bitmap.height * scale));
         canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
         const still = await canvas.convertToBlob({ type: "image/webp", quality: 0.88 });
 
         // a GIF whose frames can't be read is judged as the worst picture
-        const frames = !gif
-            ? video ? clip : [bitmap]
-            : typeof ImageDecoder === "undefined"
-              ? []
-              : await gifFrames(file).catch(() => []);
+        if (gif) frames = await readFrames(file);
+        else if (!video) frames = [bitmap];
         const look = frames.length ? judge(frames) : WORST;
         const thumb = await thumbOf(bitmap);
-        for (const frame of frames) frame.close();
-        bitmap.close();
 
         if (!wallpaper.loaded) await loadWallpaper();
         const id = crypto.randomUUID();
@@ -448,6 +461,10 @@ export async function addWallpaper(file: File): Promise<string | null> {
     } catch (e) {
         if ((e as DOMException)?.name === "QuotaExceededError") return t("no_room");
         return t(video ? "video_not_read" : "not_an_image");
+    } finally {
+        const closed = new Set(frames);
+        for (const frame of closed) frame.close();
+        if (bitmap && !closed.has(bitmap)) bitmap.close();
     }
 }
 
@@ -465,7 +482,7 @@ export async function selectWallpaper(id: string) {
 export async function savePlace(frame: Frame | null) {
     const id = index.cur;
     if (!id) return;
-    const at = frame && !isDefault(frame) ? $state.snapshot(frame) : null;
+    const at = frame && !isDefault(frame) ? frame : null;
     wallpaper.frame = at;
     if (at) (index.frames ??= {})[id] = at;
     else delete index.frames?.[id];
@@ -474,17 +491,15 @@ export async function savePlace(frame: Frame | null) {
     if (!entry) return;
     let frames: ImageBitmap[] = [];
     try {
-        frames = isVideo(entry.anim)
-            ? await videoFrames(entry.anim!)
-            : entry.anim && typeof ImageDecoder !== "undefined"
-              ? await gifFrames(entry.anim)
-              : [await createImageBitmap(entry.still)];
-    } catch {}
-    if (!frames.length) return;
-    index.looks[id] = judge(frames, at ?? undefined);
-    for (const f of frames) f.close();
-    writeIndex();
-    if (index.cur === id) wallpaper.look = index.looks[id];
+        frames = await readFrames(entry.anim ?? entry.still, entry.still);
+        if (!frames.length) return;
+        index.looks[id] = judge(frames, at ?? undefined);
+        writeIndex();
+        if (index.cur === id) wallpaper.look = index.looks[id];
+    } catch {
+    } finally {
+        for (const f of frames) f.close();
+    }
 }
 
 /** removes a picture; the returned function puts it back (for Undo) */
@@ -509,17 +524,16 @@ export async function removeWallpaper(id: string): Promise<() => Promise<void>> 
         loadItems();
     };
     await transact((s) => void s.delete(blobKey(id))).catch(() => {});
-    const gone = index.cur === id;
     index.ids = index.ids.filter((x) => x !== id);
     delete index.looks[id];
     delete index.thumbs?.[id];
     delete index.frames?.[id];
-    if (gone) {
+    if (wasOn) {
         index.cur = index.ids.length ? index.ids[Math.floor(Math.random() * index.ids.length)] : null;
         index.at = Date.now();
     }
     writeIndex();
-    if (gone) show(index.cur ? ((await get(index.cur).catch(() => undefined)) ?? null) : null);
+    if (wasOn) show(index.cur ? ((await get(index.cur).catch(() => undefined)) ?? null) : null);
     loadItems();
     return restore;
 }

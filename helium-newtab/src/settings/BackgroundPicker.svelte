@@ -44,6 +44,10 @@
 
 <svelte:window bind:innerWidth={winW} bind:innerHeight={winH} />
 
+{#snippet pictureIcon(cls = "")}
+    <svg class={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 8h.01" /><path d="M3 6a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-12z" /><path d="M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5" /><path d="M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3" /></svg>
+{/snippet}
+
 <Section title={t("background")}>
     <div class="backgrounds" role="radiogroup" tabindex="-1" aria-label={t("background")} onkeydown={arrows(winW > 394 ? 6 : 3)}>
         {#each backgrounds as option, i (option.value)}
@@ -81,7 +85,7 @@
                                 style:background-image={wallpaper.url ? `url(${wallpaper.url})` : null}
                             >
                                 {#if !wallpaper.url}
-                                    <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 8h.01" /><path d="M3 6a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-12z" /><path d="M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5" /><path d="M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3" /></svg>
+                                    {@render pictureIcon("empty-icon")}
                                 {/if}
                             </span>
                         {/if}
@@ -108,7 +112,7 @@
             <List>
                 <NavRow page="pictures" name={t("pictures")} onopen={onpictures}>
                     {#snippet icon()}
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M15 8h.01" /><path d="M3 6a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-12z" /><path d="M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5" /><path d="M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3" /></svg>
+                        {@render pictureIcon()}
                     {/snippet}
                 </NavRow>
             </List>
@@ -173,9 +177,8 @@
     }
 
     .bg-option.active .bg-preview {
-        box-shadow:
-            0 0 0 1.5px var(--background),
-            0 0 0 3px var(--helium-elevated);
+        --ring: var(--helium-elevated);
+        box-shadow: 0 0 0 1.5px var(--background), 0 0 0 3px var(--ring);
     }
 
     .bg-option:focus-visible {
@@ -183,9 +186,8 @@
     }
 
     .bg-option:focus-visible .bg-preview {
-        box-shadow:
-            0 0 0 1.5px var(--background),
-            0 0 0 3px var(--primary);
+        --ring: var(--primary);
+        box-shadow: 0 0 0 1.5px var(--background), 0 0 0 3px var(--ring);
     }
 
     .bg-label {
@@ -281,7 +283,7 @@
 
     .check {
         position: absolute;
-        right: 4px;
+        inset-inline-end: 4px;
         bottom: 4px;
         z-index: 1;
         display: grid;

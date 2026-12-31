@@ -9,6 +9,11 @@ export const scheme = $state<{ system: boolean; forced: Forced }>({ system: medi
 
 media.addEventListener("change", () => (scheme.system = media.matches));
 
+export function onSchemeChange(fn: () => void) {
+    media.addEventListener("change", fn);
+    return () => media.removeEventListener("change", fn);
+}
+
 export const isDark = () => (scheme.forced ? scheme.forced === "dark" : scheme.system);
 
 let recolorTimer: ReturnType<typeof setTimeout> | undefined;

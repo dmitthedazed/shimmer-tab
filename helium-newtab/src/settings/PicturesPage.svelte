@@ -86,7 +86,8 @@
             <div class="more" transition:grow>
                 <Row name={t("change_picture")}>
                     <Dropdown
-                        width="136px"
+                        width="166px"
+                        name="wallpaper-every"
                         aria-label={t("change_picture")}
                         options={everys}
                         value={settings.wallpaperEvery}
@@ -190,7 +191,7 @@
     .clip {
         position: absolute;
         bottom: 4px;
-        left: 4px;
+        inset-inline-start: 4px;
         width: 14px;
         height: 14px;
         fill: #fff;
@@ -203,17 +204,13 @@
         all: unset;
         position: absolute;
         top: -6px;
-        right: -6px;
+        inset-inline-end: -6px;
         display: flex;
         align-items: center;
         justify-content: center;
         box-sizing: border-box;
         width: 20px;
         height: 20px;
-        min-width: 20px;
-        max-width: 20px;
-        min-height: 20px;
-        max-height: 20px;
         /* Prism pads any button with an icon on its left; beats its :has(svg) rule */
         padding: 0 !important;
         border-radius: 50%;

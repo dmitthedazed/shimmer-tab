@@ -35,7 +35,7 @@
     .control {
         flex-shrink: 0;
         max-width: 100%;
-        margin-left: auto;
+        margin-inline-start: auto;
     }
 
     p.error {

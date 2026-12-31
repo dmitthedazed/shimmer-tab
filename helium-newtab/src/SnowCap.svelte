@@ -4,12 +4,19 @@
     // grows while none is open, so a new tab doesn't start bare. Nothing is drawn once it is
     // full and still.
     import { onMount } from "svelte";
+    import { readLs, writeLs } from "./db";
     import { fade } from "./motion";
 
     type Props = { /** the page is nearly white: greyer snow */ pale?: boolean };
     let { pale = false }: Props = $props();
 
     let canvas: HTMLCanvasElement;
+    let recolor: (() => void) | undefined;
+
+    $effect(() => {
+        void pale;
+        recolor?.();
+    });
 
     const KEY = "snow-pile";
     const SIDE = 40, ABOVE = 56, UNDER = 40; // room around the bar for what falls
@@ -73,29 +80,26 @@
             const bumps = (i: number) => 1 + wave.reduce((s, [f, p]) => s + Math.sin(i * f * COL + p) * 0.14, 0);
             let saved: number[] | null = null, grown = 0.5;
             try {
-                const s = JSON.parse(localStorage.getItem(KEY) ?? "null");
+                const s = JSON.parse(readLs(KEY) ?? "null");
                 if (Array.isArray(s?.h) && s.h.length > 1 && s.h.every(Number.isFinite)) {
                     saved = resample(s.h, n);
                     grown = Math.min(1, Math.max(0, Date.now() - s.at) / REFILL);
                 }
             } catch {}
-            pile = Array(n).fill(0);
-            pile = pile.map((_, i) => Math.max(0, Math.min(limit(i), (saved?.[i] ?? 0) + MAX * grown * bumps(i))));
+            pile = Array.from({ length: n }, (_, i) => Math.max(0, Math.min(limit(i), (saved?.[i] ?? 0) + MAX * grown * bumps(i))));
         }
 
         function save() {
             if (!pile.length) return;
-            try {
-                localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), h: resample(pile, 100).map((v) => Math.round(v * 10) / 10) }));
-            } catch {}
+            writeLs(KEY, JSON.stringify({ at: Date.now(), h: resample(pile, 100).map((v) => Math.round(v * 10) / 10) }));
         }
 
         function resize() {
             refreshRect();
-            if (bar.offsetWidth === w && bar.offsetHeight === barH) return;
-            w = bar.offsetWidth;
-            barH = bar.offsetHeight;
-            if (!w || !barH) return;
+            const nw = bar.offsetWidth, nh = bar.offsetHeight;
+            if (!nw || !nh || (nw === w && nh === barH)) return;
+            w = nw;
+            barH = nh;
             radius = Math.min(parseFloat(getComputedStyle(bar).borderTopLeftRadius) || 0, barH / 2);
             const dpr = Math.min(devicePixelRatio || 1, 1.5);
             canvas.width = Math.round((w + SIDE * 2) * dpr);
@@ -326,13 +330,15 @@
             }
         };
         const shell = canvas.closest(".shell");
+        const onShellEnd = (e: Event) => {
+            if (e.target === shell || e.target === bar) refreshRect();
+        };
         const watch = new ResizeObserver(resize);
         watch.observe(bar);
-        if (shell) shell.addEventListener("transitionend", refreshRect);
+        if (shell) shell.addEventListener("transitionend", onShellEnd);
         const themeWatch = new MutationObserver(readColors);
         themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-dark", "data-light", "data-picture", "data-black"] });
-        const paleWatch = new MutationObserver(readColors);
-        paleWatch.observe(canvas, { attributes: true, attributeFilter: ["class"] });
+        recolor = readColors;
         resize();
         addEventListener("pointermove", onmove, { passive: true });
         addEventListener("resize", refreshRect, { passive: true });
@@ -340,12 +346,12 @@
         addEventListener("pagehide", save);
         document.addEventListener("visibilitychange", onvis);
         return () => {
+            recolor = undefined;
             save();
             cancelAnimationFrame(frame);
             watch.disconnect();
             themeWatch.disconnect();
-            paleWatch.disconnect();
-            if (shell) shell.removeEventListener("transitionend", refreshRect);
+            if (shell) shell.removeEventListener("transitionend", onShellEnd);
             removeEventListener("pointermove", onmove);
             removeEventListener("resize", refreshRect);
             removeEventListener("scroll", refreshRect);

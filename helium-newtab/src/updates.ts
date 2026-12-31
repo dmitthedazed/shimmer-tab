@@ -1,3 +1,5 @@
+import { readLs, writeLs } from "./db";
+
 // Update notices: after the extension was updated (no network, a link to its release), and
 // optionally a daily look at GitHub's latest release for those who install the zip by hand.
 const REPO = "dmitthedazed/shimmer-tab";
@@ -9,20 +11,7 @@ const DAY = 864e5;
 /** `thanks`: the first 2.x after a 1.x, the update made from what people asked for */
 export type Notice = { kind: "updated" | "available"; version: string; url: string; thanks?: boolean };
 
-const read = (key: string) => {
-    try {
-        return localStorage.getItem(key);
-    } catch {
-        return null;
-    }
-};
-const write = (key: string, value: string) => {
-    try {
-        localStorage.setItem(key, value);
-    } catch {}
-};
-
-export function currentVersion(): string | null {
+function currentVersion(): string | null {
     try {
         return chrome.runtime.getManifest().version;
     } catch {
@@ -45,15 +34,15 @@ const release = (version: string) => `https://github.com/${REPO}/releases/tag/v$
 export function updatedNotice(): Notice | null {
     const now = currentVersion();
     if (!now) return null;
-    const seen = read(SEEN);
-    if (!seen) write(SEEN, now);
+    const seen = readLs(SEEN);
+    if (!seen) writeLs(SEEN, now);
     if (!seen || seen === now) return null;
     return { kind: "updated", version: now, url: release(now), thanks: parseInt(seen, 10) < 2 && parseInt(now, 10) === 2 };
 }
 
 export function dismiss(notice: Notice) {
-    if (notice.kind === "updated") write(SEEN, notice.version);
-    else write(DISMISSED, notice.version);
+    if (notice.kind === "updated") writeLs(SEEN, notice.version);
+    else writeLs(DISMISSED, notice.version);
 }
 
 const newer = (a: string, b: string) => {
@@ -68,18 +57,19 @@ const newer = (a: string, b: string) => {
 export async function checkLatest(): Promise<Notice | null> {
     const now = currentVersion();
     if (!now) return null;
-    let latest = read(CHECKED)?.split(" ") ?? [];
+    let latest = readLs(CHECKED)?.split(" ") ?? [];
     if (!latest[0] || Date.now() - Number(latest[0]) > DAY) {
         try {
             const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { credentials: "omit" });
+            if (!res.ok) return null;
             const tag: unknown = (await res.json()).tag_name;
             latest = [String(Date.now()), typeof tag === "string" ? tag.replace(/^v/i, "") : ""];
-            write(CHECKED, latest.join(" "));
+            writeLs(CHECKED, latest.join(" "));
         } catch {
             return null;
         }
     }
     const version = latest[1];
-    if (!version || !newer(version, now) || read(DISMISSED) === version) return null;
+    if (!version || !newer(version, now) || readLs(DISMISSED) === version) return null;
     return { kind: "available", version, url: release(version) };
 }

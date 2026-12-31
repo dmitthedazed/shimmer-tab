@@ -8,6 +8,7 @@
     import Segmented from "../Segmented.svelte";
     import { BROWSER_LIST, getBrowserMeta, resolveBrowserId, type BrowserLogoSetting } from "./brands";
     import {
+        BRAND_ACCEPT,
         brandState,
         removeCustomImage,
         setCustomImage,
@@ -16,13 +17,11 @@
 
     let { settings = $bindable(), emphasize }: { settings: Settings; emphasize: () => void } = $props();
 
-    const ACCEPT = "image/png,image/jpeg,image/webp,image/svg+xml,image/x-icon,image/vnd.microsoft.icon,image/gif,.ico";
-
     let inputs = $state<Record<BrandImageKind, HTMLInputElement | undefined>>({ logo: undefined, favicon: undefined });
     let errors = $state<Record<BrandImageKind, string>>({ logo: "", favicon: "" });
 
-    const activeId = $derived(resolveBrowserId(settings.browserLogo, brandState.detected, brandState.hasCustomLogo));
-    const showStyle = $derived(activeId !== "custom" && getBrowserMeta(activeId).hasColor);
+    const activeId = $derived(resolveBrowserId(settings.browserLogo, brandState.detected, !!brandState.customLogo));
+    const showStyle = $derived(activeId !== "custom");
 
     const uploadSlots = $derived([
         {
@@ -89,19 +88,20 @@
                         {slot.src ? t("replace") : t("upload")}
                     </Button>
                     {#if slot.src}
-                        <Button transparent class="brand-remove" onclick={() => removeImage(slot.kind, slot.removedKey)}>{t("remove")}</Button>
+                        <Button transparent class="s-remove" onclick={() => removeImage(slot.kind, slot.removedKey)}>{t("remove")}</Button>
                     {/if}
                     <input
                         bind:this={inputs[slot.kind]}
                         class="s-file"
                         type="file"
-                        accept={ACCEPT}
+                        name="brand-{slot.kind}"
+                        accept={BRAND_ACCEPT}
                         onchange={(e) => handleFile(slot.kind, e.currentTarget.files?.[0])}
                     />
                 </div>
             </Row>
             {#if errors[slot.kind]}
-                <p class="s-note brand-error" role="alert" transition:pop={{ from: 0.96, duration: 150 }}>{errors[slot.kind]}</p>
+                <p class="s-note s-error brand-error" role="alert" transition:pop={{ from: 0.96, duration: 150 }}>{errors[slot.kind]}</p>
             {/if}
         </div>
     {/if}
@@ -109,7 +109,8 @@
 
 <Row name={t("browser_logo")}>
     <Dropdown
-        width="166px"
+        width="186px"
+        name="browser-logo"
         aria-label={t("browser_logo")}
         value={settings.browserLogo}
         onchange={(e) => {
@@ -188,11 +189,5 @@
         padding: 6px 14px;
         border-radius: 0;
         background-color: transparent;
-        color: var(--danger);
-    }
-
-    :global(.brand-remove:hover) {
-        background: var(--danger-soft) !important;
-        color: var(--danger) !important;
     }
 </style>

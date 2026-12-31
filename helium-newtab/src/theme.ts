@@ -3,13 +3,14 @@
 // (needs "Allow access to file URLs") and expand the seed into a Material palette
 // the same way Chromium does (tonal spot). The palette library is loaded only to expand a
 // new seed; both schemes are kept in localStorage, so tabs paint them synchronously.
+import { readLs, writeLs } from "./db";
 import { isDark } from "./scheme.svelte";
+export { onSchemeChange } from "./scheme.svelte";
 import type { Theme } from "./themes";
 
 const POLICY_DIRS = ["/etc/chromium/policies/managed/", "/etc/chromium/policies/recommended/"];
 const CACHE = "browser-theme-seed";
 const PALETTE = "browser-theme-palette-4"; // -4: gray seeds stay gray
-const dark = window.matchMedia("(prefers-color-scheme: dark)");
 let lastSeed = "";
 
 // CSS variable → MaterialDynamicColors role
@@ -41,24 +42,52 @@ const GRAY = 6; // chroma
 const GRAY_NIGHT = { "--bg-gradient-start": "#131313", "--bg-gradient-end": "#3a3a3a", "--stars-top": "#0e0e0e", "--stars-bottom": "#2a2a2a", "--star-color": "#ffffff" };
 const GRAY_DAY = { "--bg-gradient-start": "#fafafa", "--bg-gradient-end": "#cfcfcf", "--stars-top": "#fafafa", "--stars-bottom": "#dadada", "--star-color": "#1f1f1f" };
 
+const PALETTE_ROLES = [
+    ["--bg-surface", "n", 6, 98],
+    ["--background", "n", 6, 98],
+    ["--primary", "n", 90, 10],
+    ["--secondary", "nv", 80, 30],
+    ["--tertiary", "nv", 60, 50],
+    ["--white", "p", 20, 100, 10, 90],
+    ["--helium-blue", "p", 80, 40, 100, 0],
+    ["--helium-blue-hover", "p", 80, 40, 100, 0],
+    ["--helium-blue-press", "p", 80, 40, 100, 0],
+    ["--helium-elevated", "p", 80, 40, 100, 0],
+    ["--tooltip-bg", "n", 17, 92],
+    ["--bg-gradient-start", "n", 10, 96],
+    ["--bg-gradient-end", "p", 30, 90, 85, 25],
+    ["--stars-top", "n", 4, 100],
+    ["--stars-bottom", "p", 30, 90, 85, 25],
+    ["--star-color", "p", 90, 30, 0, 100],
+] as const;
+
 async function expand(seed: string) {
-    const { Hct, MaterialDynamicColors: C, SchemeMonochrome, SchemeTonalSpot, argbFromHex, hexFromArgb } =
-        await import("@material/material-color-utilities");
+    // Import only HCT + hex utils via vite alias (skips 2021/2025 DynamicColor specs: ~81 KB -> ~18 KB)
+    const [{ Hct }, { argbFromHex, hexFromArgb }] = await Promise.all([
+        import("@mcu/hct"),
+        import("@mcu/str"),
+    ]);
     const colors = (night: boolean) => {
         const hct = Hct.fromInt(argbFromHex(seed));
         const gray = hct.chroma < GRAY;
-        const scheme = new (gray ? SchemeMonochrome : SchemeTonalSpot)(hct, night, 0);
-        const all = Object.fromEntries(
-            Object.entries(map).map(([prop, role]) => [prop, hexFromArgb(C[role].getArgb(scheme))]),
-        );
+        const chromas = gray ? { p: 0, n: 0, nv: 0 } : { p: 36, n: 6, nv: 8 };
+        const cache = new Map<string, string>();
+        const pick = (pal: "p" | "n" | "nv", tone: number) => {
+            const k = `${pal}:${tone}`;
+            let hex = cache.get(k);
+            if (!hex) cache.set(k, (hex = hexFromArgb(Hct.from(hct.hue, chromas[pal], tone).toInt())));
+            return hex;
+        };
+        const all: Record<string, string> = {};
+        for (const [prop, pal, td, tl, gd = td, gl = tl] of PALETTE_ROLES) {
+            all[prop] = pick(pal, gray ? (night ? gd : gl) : night ? td : tl);
+        }
         // its containers are near white at night and near black by day, for contrast: as a
         // background they would swallow the text
         return gray ? { ...all, ...(night ? GRAY_NIGHT : GRAY_DAY) } : all;
     };
     palette = { seed, light: colors(false), dark: colors(true) };
-    try {
-        localStorage.setItem(PALETTE, JSON.stringify(palette));
-    } catch {}
+    writeLs(PALETTE, JSON.stringify(palette));
 }
 
 let applied = "";
@@ -67,13 +96,7 @@ let applied = "";
 // previews in settings): when the palette is the picture's, these keep their own colors.
 const OWN = ["--bg-gradient-start", "--bg-gradient-end", "--stars-top", "--stars-bottom", "--star-color"];
 const PICTURE_FLAG = "browser-theme-picture";
-let fromPicture = (() => {
-    try {
-        return localStorage.getItem(PICTURE_FLAG) === "1";
-    } catch {
-        return false;
-    }
-})();
+let fromPicture = readLs(PICTURE_FLAG) === "1";
 
 function readFile(path: string): Promise<string | null> {
     // fetch() refuses file://, XHR works for extensions with file access
@@ -124,10 +147,10 @@ function apply(seed: string) {
 
 /** Applies the last seed synchronously so new tabs don't flash default colors. */
 export function applyCachedBrowserTheme() {
+    const seed = readLs(CACHE);
+    if (!seed) return;
     try {
-        const seed = localStorage.getItem(CACHE);
-        if (!seed) return;
-        const cached: Palette | null = JSON.parse(localStorage.getItem(PALETTE) ?? "null");
+        const cached: Palette | null = JSON.parse(readLs(PALETTE) ?? "null");
         if (cached?.seed === seed && cached.light && cached.dark) palette = cached;
         apply(seed);
     } catch {}
@@ -153,10 +176,8 @@ export async function applyBrowserTheme(
     const seed = policy ?? (/^#[0-9a-f]{6}$/i.test(own) ? own : null);
     if (!seed) return null;
     fromPicture = false;
-    try {
-        localStorage.setItem(CACHE, seed);
-        localStorage.removeItem(PICTURE_FLAG);
-    } catch {}
+    writeLs(CACHE, seed);
+    writeLs(PICTURE_FLAG, null);
     if (palette?.seed !== seed) await expand(seed);
     return { changed: apply(seed), fromPolicy: !!policy };
 }
@@ -196,10 +217,8 @@ export async function pictureSeed(url: string): Promise<string | null> {
 /** Colors from a seed of our own (the wallpaper's); true if the page colors changed. */
 export async function applySeedTheme(seed: string): Promise<boolean> {
     fromPicture = true;
-    try {
-        localStorage.setItem(CACHE, seed);
-        localStorage.setItem(PICTURE_FLAG, "1");
-    } catch {}
+    writeLs(CACHE, seed);
+    writeLs(PICTURE_FLAG, "1");
     if (palette?.seed !== seed) await expand(seed);
     return apply(seed);
 }
@@ -224,12 +243,6 @@ export function refreshBrowserTheme() {
     return lastSeed ? apply(lastSeed) : false;
 }
 
-export function onSchemeChange(fn: () => void) {
-    dark.addEventListener("change", fn);
-    return () => dark.removeEventListener("change", fn);
-}
-
-/** Returns true if browser colors were applied before. */
 export function clearBrowserTheme() {
     const had = applied !== "";
     if (!had && !lastSeed && !palette) return false;
@@ -239,11 +252,9 @@ export function clearBrowserTheme() {
     lastSeed = "";
     palette = null;
     fromPicture = false;
-    try {
-        localStorage.removeItem("picture-accent"); // older versions
-        localStorage.removeItem(PICTURE_FLAG);
-        localStorage.removeItem(CACHE);
-        localStorage.removeItem(PALETTE);
-    } catch {}
+    writeLs("picture-accent", null); // older versions
+    writeLs(PICTURE_FLAG, null);
+    writeLs(CACHE, null);
+    writeLs(PALETTE, null);
     return had;
 }
