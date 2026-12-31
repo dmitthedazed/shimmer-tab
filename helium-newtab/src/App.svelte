@@ -618,7 +618,7 @@
         if (!m || e.altKey || e.isComposing || e.defaultPrevented) return false;
         if (!settings.shortcutKeys || !settings.shortcuts || settings.quiet) return false;
         // dialogs and the settings panel all sit under a scrim or are flagged here
-        if (settingsOpen || addingShortcuts || document.querySelector(".scrim")) return false;
+        if (settingsOpen || addingShortcuts || dialogOpen()) return false;
         const target = e.target as HTMLElement | null;
         if (target?.closest("input, textarea, select, [contenteditable]")) return false;
         const n = Number(m[1]) - 1;
