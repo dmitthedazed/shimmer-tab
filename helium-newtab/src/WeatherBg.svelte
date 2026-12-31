@@ -1,14 +1,18 @@
-<script lang="ts" module>
-    export { skyFor, type Sky } from "./sky";
-</script>
-
 <script lang="ts">
     import { onMount } from "svelte";
+    import { fade, reducedMotion } from "./motion";
+    import Falling from "./Falling.svelte";
     import type { Sky } from "./sky";
 
+    const FALL_KIND: Partial<Record<Sky, "rain" | "storm" | "snow">> = {
+        rain: "rain",
+        thunderstorm: "storm",
+        snow: "snow",
+    };
+
     // The sky is @takustaqu/atmosphere (MIT): one WebGL fragment shader that draws clouds,
-    // rain, snow, lightning, sun and stars for a preset and a time of day. It is loaded on
-    // demand, so it costs nothing unless this wallpaper is picked.
+    // lightning, sun and stars for a preset and a time of day. It is loaded on demand, so it
+    // costs nothing unless this wallpaper is picked.
     type Props = {
         sky?: Sky;
         /** local hour 0..24 at the place when it was read; the viewer's clock when omitted */
@@ -21,6 +25,11 @@
         fine?: boolean;
     };
     let { sky = "clear", hour, brisk = false, fps = 30, fine = false }: Props = $props();
+
+    // Falling rain and snow go over the sky, not into it: the sky is dimmed so that text reads,
+    // and the shader's own drops went out with it. A still sky (Speed, reduced motion) keeps those.
+    const falling = $derived(fps > 0 && !reducedMotion());
+    const kind = $derived(FALL_KIND[sky]);
 
     const nowHour = () => {
         const d = new Date();
@@ -35,18 +44,19 @@
     });
     $effect(() => {
         let id = 0;
-        const sync = () => {
+        const sync = (bump = false) => {
             clearInterval(id);
             id = 0;
             if (document.hidden) return;
-            beat++;
+            if (bump) beat++;
             id = window.setInterval(() => beat++, 60_000);
         };
-        document.addEventListener("visibilitychange", sync);
-        if (!document.hidden) id = window.setInterval(() => beat++, 60_000);
+        const onVis = () => sync(true);
+        document.addEventListener("visibilitychange", onVis);
+        sync();
         return () => {
             clearInterval(id);
-            document.removeEventListener("visibilitychange", sync);
+            document.removeEventListener("visibilitychange", onVis);
         };
     });
     const cur = $derived.by(() => {
@@ -78,6 +88,7 @@
     const grade = (sky: Sky, hour: number) => ({
         weather: sky,
         time: hour,
+        particles: { precipitation: !falling },
         tone: {
             exposure: -0.4 + (DAY_EXPOSURE[sky] + 0.4) * daylight(hour),
             contrast: 1,
@@ -118,7 +129,7 @@
             else if (innerWidth > box.w || innerHeight > box.h)
                 box = { w: Math.max(box.w, innerWidth), h: Math.max(box.h, innerHeight) };
         };
-        addEventListener("resize", grow);
+        addEventListener("resize", grow, { passive: true });
         return () => removeEventListener("resize", grow);
     });
     let atmosphere: import("@takustaqu/atmosphere").Atmosphere | undefined = $state();
@@ -126,17 +137,23 @@
     // Atmosphere keeps this object and reads the cap every frame, so a new cap applies live;
     // fps <= 0 (Speed mode) renders a single still frame and stops the loop.
     let options: import("@takustaqu/atmosphere").AtmosphereOptions | undefined = $state.raw();
+    const snap = (instance: import("@takustaqu/atmosphere").Atmosphere) => {
+        instance.jump(grade(cur.sky, cur.hour));
+        limit(instance.measureLight(PROBE));
+    };
+
     $effect(() => {
-        if (!options || !atmosphere) return;
-        options.fps = fps || 30;
+        if (!atmosphere || !ready) return;
+        const g = grade(cur.sky, cur.hour);
+        if (options) options.fps = fps || 30;
         if (fps <= 0) {
             atmosphere.stop();
-            if (ready) {
-                atmosphere.jump(grade(cur.sky, cur.hour));
-                limit(atmosphere.measureLight(PROBE));
-            }
-        } else if (ready) {
+            atmosphere.jump(g);
+            limit(atmosphere.measureLight(PROBE));
+        } else {
             atmosphere.start();
+            atmosphere.set(g);
+            if (brisk) limit(atmosphere.measureLight(PROBE));
         }
     });
 
@@ -163,9 +180,11 @@
                         // no WebGL or a failed shader: the gradient stays, the loop rests
                         if (!ok) instance.stop();
                         else if (!ready) {
-                            if (fps <= 0) instance.jump(grade(cur.sky, cur.hour));
-                            else instance.start();
-                            limit(instance.measureLight(PROBE));
+                            if (fps <= 0) snap(instance);
+                            else {
+                                instance.start();
+                                limit(instance.measureLight(PROBE));
+                            }
                         }
                         ready = ok;
                     };
@@ -184,24 +203,16 @@
             instance?.dispose({ loseContext: true });
         };
     });
-
-    $effect(() => {
-        if (!atmosphere) return;
-        if (fps <= 0) {
-            if (ready) {
-                atmosphere.jump(grade(cur.sky, cur.hour));
-                limit(atmosphere.measureLight(PROBE));
-            }
-        } else {
-            atmosphere.set(grade(cur.sky, cur.hour));
-            if (brisk && ready) limit(atmosphere.measureLight(PROBE));
-        }
-    });
 </script>
 
 <div class="sky" aria-hidden="true">
     <canvas bind:this={canvas} style:opacity={ready ? gain : 0} style:width="{box.w}px" style:height="{box.h}px"></canvas>
 </div>
+{#key kind}
+    {#if falling && kind}
+        <div aria-hidden="true" transition:fade|global={{ duration: 700 }}><Falling {kind} {fps} /></div>
+    {/if}
+{/key}
 
 <style>
     /* Stars' colors until the shader has compiled, then the sky fades in over them */
