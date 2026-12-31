@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { openInternal } from "./open";
+    import { hostOf, openInternal } from "./open";
     import { t } from "./i18n";
     import { Text } from "@imput/helium-prism";
     import { cubicOut } from "svelte/easing";
@@ -15,6 +15,8 @@
     }
     import SiteIcon from "./SiteIcon.svelte";
     import { forgetIcon } from "./icons";
+    import BookmarksNote from "./BookmarksNote.svelte";
+    import { contents, folderName } from "./bookmarks.svelte";
     import { offerUndo } from "./undo.svelte";
     import { isFolder, type Shortcut } from "./storage.svelte";
     import Self from "./Shortcuts.svelte";
@@ -93,20 +95,17 @@
         for (let i = 0; i < items.length; i++) {
             const item = items[i];
             const base = item.url || `folder:${item.title}`;
-            const n = seen.get(item.url) ?? 0;
-            seen.set(item.url, n + 1);
+            const n = seen.get(base) ?? 0;
+            seen.set(base, n + 1);
             if (!hideFolders || !isFolder(item)) out.push({ item, i, key: `${base}#${n}` });
         }
         return out;
     });
 
-    const host = (u: string) => {
-        try {
-            return new URL(u).hostname.replace(/^www\./, "");
-        } catch {
-            return u;
-        }
-    };
+    /** tiles can be dropped into it: what a bookmark folder holds is up to the browser */
+    const takesTiles = (s: Shortcut) => isFolder(s) && !s.bookmarks;
+
+    const host = (u: string) => hostOf(u, u);
 
     function open(i: number, folder = false) {
         editing = i;
@@ -131,7 +130,10 @@
         close();
         if (i === null) return;
         if (i >= 0) {
-            if (isFolder(entry)) items[i].title = entry.title;
+            if (isFolder(entry)) {
+                items[i].title = entry.title;
+                if (entry.bookmarks) items[i].bookmarks = entry.bookmarks;
+            }
             else {
                 if (items[i].url !== entry.url) forgetIcon(items[i].url);
                 items[i] = entry;
@@ -160,7 +162,7 @@
         const [gone] = list.splice(i, 1);
         close();
         onchange?.();
-        const name = gone.title || (isFolder(gone) ? t("folder") : host(gone.url));
+        const name = isFolder(gone) ? folderName(gone) : gone.title || host(gone.url);
         offerUndo(t(isFolder(gone) ? "folder_removed" : "shortcut_removed", { name }), () => {
             list.splice(Math.min(i, list.length), 0, gone);
             onchange?.();
@@ -171,7 +173,7 @@
         if (dragFrom === null || dragFrom === to) return;
         // dropped on a folder: goes inside it
         const target = items[to];
-        if (isFolder(target) && !isFolder(items[dragFrom])) {
+        if (takesTiles(target) && !isFolder(items[dragFrom])) {
             const [moved] = items.splice(dragFrom, 1);
             target.items!.push(moved);
             onchange?.();
@@ -194,12 +196,12 @@
             e.preventDefault();
             setTimeout(() => esc.level === level && (editing !== null ? close() : (inside = null)));
         }
-        if (e.key === "Alt") altHeld = true;
+        if (e.key === "Alt" && !hidden && numbers) altHeld = true;
     }}
     onkeyup={(e) => {
-        if (e.key === "Alt") altHeld = false;
+        if (e.key === "Alt" && altHeld) altHeld = false;
     }}
-    onblur={() => (altHeld = false)}
+    onblur={() => altHeld && (altHeld = false)}
 />
 
 {#if !hidden}
@@ -207,7 +209,7 @@
     <div class={["shortcuts", !titles && "compact", titles && fullNames && "full"]} role="list">
     {#each keyed as { item, i, key }, n (key)}
         <div
-            class={["tile-wrap", dragFrom === i && "dragging", dragOver === i && dragFrom !== i && "over", dragOver === i && dragFrom !== i && isFolder(item) && "over-folder"]}
+            class={["tile-wrap", dragFrom === i && "dragging", dragOver === i && dragFrom !== i && "over", dragOver === i && dragFrom !== i && takesTiles(item) && "over-folder"]}
             animate:flip={{ duration: 200 }}
             transition:pop={{ from: 0.9, duration: 180 }}
             role="listitem"
@@ -238,9 +240,9 @@
             }}
         >
             {#if isFolder(item)}
-                <button type="button" class="button transparent tile" onclick={() => (inside = i)} title={item.title || t("folder")} aria-label={item.title || t("folder")}>
+                <button type="button" class="button transparent tile" onclick={() => (inside = i)} title={folderName(item)} aria-label={folderName(item)}>
                     <span class="folder-icon" aria-hidden="true">
-                        {#each (item.items ?? []).slice(0, 4) as sub}
+                        {#each contents(item).slice(0, 4) as sub}
                             {#if !isFolder(sub)}
                                 <SiteIcon url={sub.url} title={sub.title} size={18} {tint} custom={sub.icon} />
                             {:else}
@@ -251,7 +253,7 @@
                         {/each}
                     </span>
                     {#if titles}
-                        <span class="title" transition:collapse>{item.title || t("folder")}</span>
+                        <span class="title" transition:collapse>{folderName(item)}</span>
                     {/if}
                 </button>
             {:else}
@@ -264,7 +266,7 @@
             </a>
             {/if}
             {#if !readonly}
-                <button type="button" class="circle edit" aria-label={t("edit_name", { name: item.title || (isFolder(item) ? t("folder") : host(item.url)) })} onpointerenter={loadDialog} onfocus={loadDialog} onclick={() => open(i)}>
+                <button type="button" class="circle edit" aria-label={t("edit_name", { name: isFolder(item) ? folderName(item) : item.title || host(item.url) })} onpointerenter={loadDialog} onfocus={loadDialog} onclick={() => open(i)}>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /><path d="M12 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /><path d="M19 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /></svg>
                 </button>
             {/if}
@@ -307,18 +309,30 @@
 {/if}
 
 {#if inside !== null && items[inside] && isFolder(items[inside])}
+    {@const active = items[inside]}
+    {@const activeName = folderName(active)}
     <div class="scrim" role="presentation" onclick={() => (inside = null)} transition:pop={{ from: 1, duration: 180 }}></div>
-    <div bind:this={panel} {@attach trapFocus} class="folder" role="dialog" aria-modal="true" aria-label={items[inside].title || t("folder")} tabindex="-1" transition:panelPop>
-        <Text variant="subheading">{items[inside].title || t("folder")}</Text>
+    <div bind:this={panel} {@attach trapFocus} class="folder" role="dialog" aria-modal="true" aria-label={activeName} tabindex="-1" transition:panelPop>
+        <Text variant="subheading">{activeName}</Text>
+        {#if active.bookmarks}
+            <BookmarksNote
+                folder={active}
+                onchoose={() => {
+                    const i = inside!;
+                    inside = null;
+                    open(i);
+                }}
+            />
+        {/if}
         <Self
-            bind:items={items[inside].items!}
-            {readonly}
+            bind:items={() => (inside !== null && items[inside] ? contents(items[inside]) : []), (v) => inside !== null && !items[inside].bookmarks && (items[inside].items = v)}
+            readonly={readonly || !!active.bookmarks}
             {contained}
             {titles}
             {fullNames}
             {tint}
             {onchange}
-            label={items[inside].title || t("folder")}
+            label={activeName}
             depth={depth + 1}
             onmoveout={(moved) => {
                 items.push(moved);
@@ -463,7 +477,6 @@
         height: 48px;
         border-radius: 14px;
         background: var(--helium-elevated-7);
-        transition: background-color calc(0.2s * var(--motion, 1));
     }
 
     .add:hover .add-icon {
@@ -481,7 +494,7 @@
         --size: 26px;
         position: absolute;
         top: 2px;
-        right: 2px;
+        inset-inline-end: 2px;
         color: var(--secondary);
         background-color: var(--background) !important;
         box-shadow: 0 0 0 1px var(--surface-edge), var(--shadow-control);
@@ -502,7 +515,7 @@
     .hint {
         position: absolute;
         top: 3px;
-        left: 3px;
+        inset-inline-start: 3px;
         z-index: 1;
         display: grid;
         place-items: center;
@@ -543,13 +556,6 @@
 
     .edit:hover {
         color: var(--primary);
-    }
-
-    .scrim {
-        position: fixed;
-        inset: 0;
-        z-index: 10;
-        background: var(--surface-scrim);
     }
 
     /* no transform/backdrop-filter on .folder itself: fixed dialogs inside must stay

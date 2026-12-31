@@ -32,6 +32,7 @@
     import { adjust, lookAt, wallpaper } from "./wallpaper.svelte";
     import Shortcuts from "./Shortcuts.svelte";
     import FolderTabs from "./FolderTabs.svelte";
+    import { usesBookmarks, watchBookmarks } from "./bookmarks.svelte";
     import EngineIcon from "./EngineIcon.svelte";
     import { inScheme, THEMES, themeOf } from "./themes";
     import SiteIcon from "./SiteIcon.svelte";
@@ -619,6 +620,12 @@
     const searchTucked = $derived(!settings.searchShown && !searchFocused && !query);
 
     let folderTabs: FolderTabs | undefined = $state();
+
+    // bookmark folders among the shortcuts; read again once the permission is granted
+    const bookmarksUsed = $derived(settings.shortcuts && usesBookmarks(settings.links));
+    $effect(() => {
+        if (bookmarksUsed) watchBookmarks();
+    });
 
     // Number keys: 1–9 open the matching shortcut. Ctrl/Cmd opens it in a background tab.
     // Matches on the physical key (e.code) so Shift+digit still counts.

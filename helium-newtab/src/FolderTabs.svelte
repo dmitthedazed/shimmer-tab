@@ -5,6 +5,9 @@
     import { untrack, type ComponentProps } from "svelte";
     import { t } from "./i18n";
     import { pop } from "./motion";
+    import BookmarksNote from "./BookmarksNote.svelte";
+    import { contents, folderName as name } from "./bookmarks.svelte";
+    import { arrows } from "./settings/radios";
     import Shortcuts from "./Shortcuts.svelte";
     import { isFolder, type Shortcut } from "./storage.svelte";
 
@@ -16,7 +19,6 @@
     let current: Shortcut | null = $state.raw(null);
     const at = $derived(current ? items.indexOf(current) : -1);
     const folders = $derived(items.filter(isFolder));
-    const name = (folder: Shortcut) => folder.title || t("folder");
 
     let main: Shortcuts | undefined = $state();
     let page: Shortcuts | undefined = $state();
@@ -30,7 +32,7 @@
         void tabListW;
         void folders.length;
         // track every tab title so renaming any tab smoothly updates position and width
-        void folders.map((f) => f.title).join("\0");
+        void folders.map(name).join("\0");
         void at;
         const active = tablist?.querySelector<HTMLButtonElement>('[aria-selected="true"]');
         const next = active
@@ -45,7 +47,7 @@
 
     /** the n-th link (from 0) on the page that is showing, for the number keys */
     export function linkAt(n: number): Shortcut | undefined {
-        return at < 0 ? items.filter((x) => !isFolder(x))[n] : items[at].items![n];
+        return at < 0 ? items.filter((x) => !isFolder(x))[n] : contents(items[at])[n];
     }
 
     // the tallest page seen so far holds the room, so the search bar above stays where it is
@@ -60,7 +62,7 @@
     let over: Shortcut | "main" | null = $state.raw(null);
 
     const takes = (target: Shortcut | "main") =>
-        draggedTab ? target !== "main" && target !== draggedTab : dragged !== null && target !== (at < 0 ? "main" : current);
+        draggedTab ? target !== "main" && target !== draggedTab : dragged !== null && target !== (at < 0 ? "main" : current) && (target === "main" || !target.bookmarks);
 
     function dropOn(target: Shortcut | "main") {
         if (!takes(target)) return;
@@ -79,16 +81,7 @@
         onchange?.();
     }
 
-    function onkeydown(e: KeyboardEvent) {
-        const tabs = [...(strip?.querySelectorAll<HTMLElement>("[role=tab]") ?? [])];
-        const from = tabs.indexOf(e.target as HTMLElement);
-        const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-        if (from < 0 || !step) return;
-        e.preventDefault();
-        const next = tabs[(from + step + tabs.length) % tabs.length];
-        next.focus();
-        next.click();
-    }
+    const onkeydown = arrows(1, true, true);
 
     const dropzone = (target: Shortcut | "main") => ({
         ondragover: (e: DragEvent) => {
@@ -172,14 +165,18 @@
         />
         {#if at >= 0}
             {#key current}
+                {@const active = items[at]}
                 <div class="tab-page" in:pop={{ from: 0.985, y: 4, duration: 180 }}>
+                    {#if active?.bookmarks}
+                        <BookmarksNote folder={active} onchoose={() => main?.edit(at)} />
+                    {/if}
                     <Shortcuts
                         {...rest}
                         bind:this={page}
-                        bind:items={() => items[at]?.items ?? [], (v) => at >= 0 && (items[at].items = v)}
-                        {readonly}
+                        bind:items={() => (active ? contents(active) : []), (v) => at >= 0 && !items[at].bookmarks && (items[at].items = v)}
+                        readonly={readonly || !!active?.bookmarks}
                         {onchange}
-                        label={name(items[at])}
+                        label={name(active)}
                         depth={1}
                         onmoveout={(moved) => {
                             items.push(moved);
@@ -209,7 +206,9 @@
 
     .tab-page {
         display: flex;
-        justify-content: var(--align, center);
+        flex-direction: column;
+        align-items: var(--align, center);
+        gap: var(--gap-2);
         width: 100%;
     }
 

@@ -1,10 +1,14 @@
 <script lang="ts">
     // Adds or edits a shortcut or a folder. The icon is the button that changes the icon; the
     // address comes first, the name is optional (its placeholder says what it would be).
-    import { Button, Input } from "@imput/helium-prism";
+    import { Button, IconCheck, IconWorld, Input } from "@imput/helium-prism";
     import { t } from "./i18n";
     import { menuPop, panelPop, pop, slide } from "./motion";
     import { trapFocus } from "./focusTrap";
+    import { bookmarkFolders, canBookmarks, findFolder, folderContents, remember, watchBookmarks } from "./bookmarks.svelte";
+    import { hostOf } from "./open";
+    import { grant, perms } from "./permissions.svelte";
+    import { arrows } from "./settings/radios";
     import { addIcon, IconError } from "./customIcons";
     import Segmented from "./Segmented.svelte";
     import SiteIcon from "./SiteIcon.svelte";
@@ -30,8 +34,26 @@
     // the dialog is made anew for every item, so its first values are all it needs
     // svelte-ignore state_referenced_locally
     const start = { item: $state.snapshot(item), folder: item ? isFolder(item) : folder };
-    let kind: "shortcut" | "folder" = $state(start.folder ? "folder" : "shortcut");
-    const asFolder = $derived(kind === "folder");
+    let kind: "shortcut" | "folder" | "bookmarks" = $state(start.item?.bookmarks ? "bookmarks" : start.folder ? "folder" : "shortcut");
+    const asBookmarks = $derived(kind === "bookmarks");
+    /** either kind of folder */
+    const asFolder = $derived(kind !== "shortcut");
+
+    // the browser's folder a "bookmarks" one shows
+    $effect(() => {
+        if (asBookmarks) watchBookmarks();
+    });
+    const choices = $derived(asBookmarks && perms.bookmarks ? bookmarkFolders() : []);
+    let chosen: string | null = $state(null);
+    const pickedId = $derived(chosen ?? (start.item?.bookmarks ? findFolder(start.item.bookmarks)?.id : undefined));
+    const picked = $derived(choices.find((f) => f.id === pickedId));
+    let list: HTMLElement | undefined = $state();
+    $effect(() => {
+        if (list) list.querySelector("input:checked")?.closest("label")?.scrollIntoView({ block: "nearest" });
+    });
+    const preview = $derived(
+        asBookmarks ? (picked ? folderContents(picked.id).slice(0, 4) : []) : (start.item?.items ?? []).slice(0, 4),
+    );
     let title = $state(start.item?.title ?? "");
     let url = $state(start.item?.url ?? "");
     /** the icon choice (Shortcut.icon), "" for automatic */
@@ -55,13 +77,6 @@
     $effect(() => menu?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus());
 
     const normalized = $derived(normalizeUrl(url));
-    const host = (u: string) => {
-        try {
-            return new URL(u).hostname.replace(/^www\./, "");
-        } catch {
-            return "";
-        }
-    };
 
     // the icon shown follows the address once it is typed to the end, not at every key: each new
     // address may be looked up
@@ -90,8 +105,8 @@
 
     /** the typed address as a `site:` icon, once it looks like an address */
     function applySite() {
-        const next = site.trim() ? cleanIcon(`site:${normalizeUrl(site) ?? ""}`) : undefined;
-        if (next) icon = next;
+        const next = site.trim() ? normalizeUrl(site) : null;
+        if (next && /^https?:/.test(next)) icon = `site:${next}`;
         else if (icon.startsWith("site:")) icon = "";
     }
 
@@ -114,25 +129,32 @@
 
     function submit(e: SubmitEvent) {
         e.preventDefault();
+        if (asBookmarks) {
+            if (!picked) return;
+            const ref = { id: picked.id, name: picked.title };
+            remember(ref, picked.id);
+            // without a name of its own it follows the browser's
+            return onsave({ title: title.trim(), url: "", items: [], bookmarks: ref });
+        }
         if (asFolder) {
             const name = title.trim() || t("folder");
             return onsave(start.item ? { ...start.item, title: name } : { title: name, url: "", items: [] });
         }
         if (!normalized) return;
         if (siteShown) applySite();
-        const chosen = cleanIcon(icon);
-        onsave({ title: title.trim() || host(normalized), url: normalized, ...(chosen && { icon: chosen }) });
+        const cleaned = cleanIcon(icon);
+        onsave({ title: title.trim() || hostOf(normalized), url: normalized, ...(cleaned && { icon: cleaned }) });
     }
 
+    const moveMenu = arrows(1, false, true);
     function onkeydown(e: KeyboardEvent) {
         if (!menuOpen) return;
         if (e.key === "Escape" || e.key === "Tab") {
             menuOpen = false;
             iconButton?.focus();
         } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-            const rows = [...(menu?.querySelectorAll<HTMLElement>("button") ?? [])];
-            const at = rows.indexOf(document.activeElement as HTMLElement);
-            rows[(at + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length]?.focus();
+            if (menu) moveMenu({ ...e, currentTarget: menu } as KeyboardEvent & { currentTarget: HTMLElement });
+            return;
         } else return;
         // Esc here closes only the menu
         e.preventDefault();
@@ -141,10 +163,10 @@
 </script>
 
 {#snippet choice(from: "auto" | "site" | "upload", label: string)}
-    <button type="button" role="menuitemradio" aria-checked={source === from} tabindex="-1" onclick={() => choose(from)}>
+    <button type="button" class="glass-menu-item" role="menuitemradio" aria-checked={source === from} tabindex="-1" onclick={() => choose(from)}>
         <span class="label">{label}</span>
         {#if source === from}
-            <svg in:pop={{ from: 0.5, duration: 150 }} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5l10 -10" /></svg>
+            <span class="check" in:pop={{ from: 0.5, duration: 150 }}><IconCheck /></span>
         {/if}
     </button>
 {/snippet}
@@ -153,7 +175,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
     {@attach trapFocus}
-    class="dialog"
+    class="dialog dialog-surface"
     role="dialog"
     aria-modal="true"
     tabindex="-1"
@@ -188,6 +210,7 @@
                 options={[
                     { value: "shortcut", label: t("shortcut") },
                     { value: "folder", label: t("folder") },
+                    ...(canBookmarks ? [{ value: "bookmarks" as const, label: t("bookmarks") }] : []),
                 ]}
                 bind:value={kind}
                 label={t("add")}
@@ -198,7 +221,7 @@
     <div class="main">
         {#if asFolder}
             <span class="icon-box folder-box" aria-hidden="true">
-                {#each (start.item?.items ?? []).slice(0, 4) as sub}
+                {#each preview as sub}
                     {#if isFolder(sub)}
                         <span class="mini"></span>
                     {:else}
@@ -221,16 +244,16 @@
                     onclick={() => (menuOpen = !menuOpen)}
                 >
                     {#if previewUrl || icon}
-                        <SiteIcon url={previewUrl} title={title || host(previewUrl)} size={52} {contained} {tint} custom={icon} auto={!!previewUrl} />
+                        <SiteIcon url={previewUrl} title={title || hostOf(previewUrl)} size={52} {contained} {tint} custom={icon} auto={!!previewUrl} />
                     {:else}
-                        <svg class="empty" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /><path d="M3.6 9h16.8" /><path d="M3.6 15h16.8" /><path d="M11.5 3a17 17 0 0 0 0 18" /><path d="M12.5 3a17 17 0 0 1 0 18" /></svg>
+                        <span class="empty" aria-hidden="true"><IconWorld /></span>
                     {/if}
                     <span class="pen" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" /><path d="M13.5 6.5l4 4" /></svg>
                     </span>
                 </button>
                 {#if menuOpen}
-                    <div bind:this={menu} class="menu" role="menu" aria-label={t("change_icon")} transition:menuPop>
+                    <div bind:this={menu} class="menu glass-surface" role="menu" aria-label={t("change_icon")} transition:menuPop>
                         {@render choice("auto", t("icon_auto"))}
                         {@render choice("site", t("icon_from_site"))}
                         {@render choice("upload", t("upload_icon"))}
@@ -244,6 +267,7 @@
                 <Input
                     bind:value={url}
                     bind:input={urlInput}
+                    name="shortcut-url"
                     inputmode="url"
                     aria-label={t("address")}
                     placeholder="example.com"
@@ -256,18 +280,43 @@
             <Input
                 bind:value={title}
                 bind:input={titleInput}
+                name="shortcut-title"
                 aria-label={t("name")}
-                placeholder={(!asFolder && normalized && host(normalized)) || t("name")}
+                placeholder={picked?.title || (!asFolder && normalized && hostOf(normalized)) || t("name")}
                 autocomplete="off"
             />
         </div>
     </div>
+
+    {#if asBookmarks}
+        {#if !canBookmarks}
+            <p class="note">{t("bookmarks_unsupported")}</p>
+        {:else if !perms.bookmarks}
+            <div class="access">
+                <p class="note">{t("bookmarks_denied")}</p>
+                <Button onclick={() => grant("bookmarks")}>{t("bookmarks_allow")}</Button>
+            </div>
+        {:else}
+            <div bind:this={list} class="choices" role="radiogroup" aria-label={t("bookmarks_choose")}>
+                {#each choices as f (f.id)}
+                    <label style:padding-inline-start="{10 + Math.min(f.depth, 6) * 16}px">
+                        <input type="radio" name="bookmark-folder" value={f.id} checked={f.id === pickedId} onchange={() => (chosen = f.id)} />
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2" /></svg>
+                        <span class="choice-name">{f.title}</span>
+                        <span class="count">{f.count}</span>
+                    </label>
+                {/each}
+            </div>
+            <p class="note">{t("bookmarks_hint")}</p>
+        {/if}
+    {/if}
 
     {#if siteShown && !asFolder}
         <div transition:slide={{ duration: 200 }}>
             <Input
                 bind:value={site}
                 bind:input={siteInput}
+                name="shortcut-icon-site"
                 inputmode="url"
                 aria-label={t("icon_from_site")}
                 placeholder={t("icon_site_placeholder")}
@@ -288,6 +337,7 @@
         bind:this={fileInput}
         class="file"
         type="file"
+        name="shortcut-icon-file"
         accept="image/*"
         tabindex="-1"
         aria-hidden="true"
@@ -298,7 +348,7 @@
         }}
     />
 
-    <div class="actions">
+    <div class="dialog-actions actions">
         {#if start.item}
             <button type="button" class="tool remove" aria-label={t("remove")} title={t("remove")} onclick={onremove}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16" /><path d="M10 11v6" /><path d="M14 11v6" /><path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12" /><path d="M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3" /></svg>
@@ -309,46 +359,22 @@
                 </button>
             {/if}
         {/if}
-        <span class="spacer"></span>
+        <span class="dialog-spacer"></span>
         <Button onclick={onclose}>{t("cancel")}</Button>
-        <Button primary type="submit" disabled={busy || (!asFolder && !normalized)}>{t(start.item ? "save" : "add")}</Button>
+        <Button primary type="submit" disabled={busy || (asBookmarks ? !picked : !asFolder && !normalized)}>{t(start.item ? "save" : "add")}</Button>
     </div>
     </form>
 </div>
 
 <style>
-    .dialog-form {
-        display: contents;
-    }
-    .scrim {
-        position: fixed;
-        inset: 0;
-        z-index: 10;
-        background: var(--surface-scrim);
-    }
-
-    /* same surface as the settings panel */
     .dialog {
-        position: fixed;
-        top: 50%;
-        left: 50%;
-        z-index: 11;
-        display: flex;
-        flex-direction: column;
         gap: 10px;
-        width: min(calc(100vw - 32px), 420px);
         padding: 16px;
         border-radius: 24px;
-        background: var(--surface-dialog-bg);
-        backdrop-filter: var(--glass-filter);
-        outline: 1.5px solid var(--surface-edge);
-        outline-offset: -1.5px;
-        box-shadow: var(--surface-shadow-glass);
-        translate: -50% -50%;
     }
 
     .kind {
-        align-self: center;
+        align-self: stretch;
         margin-bottom: 4px;
     }
 
@@ -431,7 +457,7 @@
 
     .pen {
         position: absolute;
-        right: 7px;
+        inset-inline-end: 7px;
         bottom: 7px;
         display: grid;
         place-items: center;
@@ -479,33 +505,12 @@
         width: 224px;
         padding: 6px;
         border-radius: 16px;
-        background: var(--surface-glass-bg);
-        backdrop-filter: var(--glass-filter);
-        outline: 1.5px solid var(--surface-edge);
-        outline-offset: -1.5px;
-        box-shadow: var(--surface-shadow-glass);
         transform-origin: 25% top;
     }
 
     .menu button {
-        display: flex;
-        align-items: center;
         gap: 9px;
-        width: 100%;
-        min-height: 36px;
-        padding: 8px 10px !important;
-        border: none;
-        border-radius: 10px;
-        background: none !important;
-        backdrop-filter: none !important;
-        color: var(--secondary);
-        font: inherit;
-        font-size: 14px;
         text-align: start;
-        cursor: pointer;
-        transition:
-            background-color calc(0.14s * var(--motion, 1)) var(--ease-out),
-            color calc(0.14s * var(--motion, 1)) var(--ease-out);
     }
 
     .menu button[aria-checked="true"] {
@@ -518,14 +523,15 @@
         outline: none;
     }
 
-    .menu button:active {
-        transform: none;
+    .check {
+        display: grid;
+        place-items: center;
+        color: var(--helium-elevated);
     }
 
-    .menu svg {
+    .check :global(svg) {
         width: 18px;
         height: 18px;
-        color: var(--helium-elevated);
     }
 
     .label {
@@ -534,6 +540,82 @@
 
     .file {
         display: none;
+    }
+
+    .access {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 0;
+        text-align: center;
+    }
+
+    .choices {
+        display: flex;
+        flex-direction: column;
+        max-height: min(240px, 35dvh);
+        padding: 6px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        border-radius: 16px;
+        background: var(--helium-elevated-7);
+    }
+
+    .choices label {
+        position: relative;
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        gap: 9px;
+        min-height: 36px;
+        padding: 6px 10px;
+        border-radius: 10px;
+        color: var(--secondary);
+        font-size: 14px;
+        cursor: pointer;
+        transition:
+            background-color calc(0.14s * var(--motion, 1)) var(--ease-out),
+            color calc(0.14s * var(--motion, 1)) var(--ease-out);
+    }
+
+    .choices label:hover {
+        color: var(--primary);
+    }
+
+    .choices label:has(:checked) {
+        background: var(--helium-elevated-10);
+        color: var(--primary);
+    }
+
+    .choices label:has(:focus-visible) {
+        box-shadow: inset 0 0 0 1.5px var(--helium-elevated);
+    }
+
+    /* the row is the control; the radio only takes the keyboard */
+    .choices input {
+        position: absolute;
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    .choices svg {
+        flex-shrink: 0;
+        width: 18px;
+        height: 18px;
+    }
+
+    .choice-name {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .count {
+        color: var(--tertiary);
+        font-variant-numeric: tabular-nums;
     }
 
     .note {
@@ -548,9 +630,7 @@
     }
 
     .actions {
-        display: flex;
         align-items: center;
-        gap: var(--gap-1);
         margin-top: 4px;
     }
 
@@ -590,9 +670,5 @@
     .tool svg {
         width: 20px;
         height: 20px;
-    }
-
-    .spacer {
-        flex: 1;
     }
 </style>

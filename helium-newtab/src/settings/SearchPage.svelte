@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { usesBookmarks } from "../bookmarks.svelte";
     import { Dropdown, Input, Toggle } from "@imput/helium-prism";
     import { t } from "../i18n";
     import { grow } from "../motion";
@@ -28,7 +29,8 @@
 <List>
     <Row name={t("search_engine")}>
         <Dropdown
-            width="166px"
+            width="186px"
+            name="search-engine"
             aria-label={t("search_engine")}
             value={settings.engine}
             options={engineOptions}
@@ -45,6 +47,7 @@
                 <Input
                     small
                     width="200px"
+                    name="custom-engine"
                     bind:value={settings.customEngine}
                     aria-label={t("custom_engine")}
                     placeholder="https://example.com/?q=%s"
@@ -66,7 +69,7 @@
         <PermToggle
             bind:checked={settings.places}
             request={() => grant("places")}
-            release={() => revoke("places")}
+            release={() => revoke(usesBookmarks(settings.links) ? "tabsHistory" : "places")}
             onchange={emphasize}
             name={t("places")}
             desc={t("places_desc")}
